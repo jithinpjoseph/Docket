@@ -2682,7 +2682,17 @@
 
   if('serviceWorker' in navigator){
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('sw.js').catch(() => {
+      navigator.serviceWorker.register('sw.js').then((reg) => {
+        // if a new service worker takes over (i.e. a fresh deploy was found),
+        // do a one-time reload so the new version is actually shown instead
+        // of silently staying on the old cached copy.
+        let hasReloaded = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if(hasReloaded) return;
+          hasReloaded = true;
+          window.location.reload();
+        });
+      }).catch(() => {
         // registration can fail if opened as a local file:// page instead of
         // being served over http(s) — the app still works fine, it just
         // won't be installable as a PWA in that case.
