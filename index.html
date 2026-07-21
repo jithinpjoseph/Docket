@@ -697,9 +697,6 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 20 6"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
         <span>Select</span>
       </button>
-      <select id="categoryFilterSelect">
-        <option value="">All categories</option>
-      </select>
       <select id="sortSelect">
         <option value="custom">My Order</option>
         <option value="date-desc">Newest first</option>
@@ -724,6 +721,7 @@
   </div>
 
   <div class="folder-bar" id="folderBar"></div>
+  <div class="folder-bar" id="categoryBar"></div>
 
   <main>
     <div id="emptyState" hidden>
@@ -877,7 +875,8 @@
     filterImportant: false,
     folders: [],
     activeFolder: null,
-    activeCategory: '',
+    categories: [],
+    activeCategory: null,
     selectMode: false,
     selectedIds: new Set(),
     pinEnabled: false,
@@ -929,9 +928,9 @@
     nameModalCancel: $('#nameModalCancel'),
     nameModalSave: $('#nameModalSave'),
     folderBar: $('#folderBar'),
+    categoryBar: $('#categoryBar'),
     drawerFolderSelect: $('#drawerFolderSelect'),
     drawerCategorySelect: $('#drawerCategorySelect'),
-    categoryFilterSelect: $('#categoryFilterSelect'),
     selectModeBtn: $('#selectModeBtn'),
     bulkBar: $('#bulkBar'),
     bulkCount: $('#bulkCount'),
@@ -989,17 +988,15 @@
   function typeInfo(ext){ return TYPE_MAP[ext] || {label:(ext||'FILE').toUpperCase().slice(0,4), color:'var(--tab-other)'}; }
   function isImage(ext){ return ['jpg','jpeg','png','gif','webp','svg'].includes(ext); }
 
-  /* ============ CATEGORIES (what kind of document — separate from Folders, which are where it lives) ============ */
-  const CATEGORIES = [
-    {id:'identity',  label:'Identity',   color:'#4E7FD1'},
-    {id:'financial', label:'Financial',  color:'#4FA98C'},
-    {id:'education', label:'Education',  color:'#C89B5C'},
-    {id:'medical',   label:'Medical',    color:'#D2665A'},
-    {id:'property',  label:'Property',   color:'#B07CC6'},
-    {id:'work',      label:'Work',       color:'#D98B3F'},
-    {id:'other',     label:'Other',      color:'#6B7280'}
-  ];
-  function categoryInfo(id){ return CATEGORIES.find(c => c.id === id) || null; }
+  /* ============ CATEGORIES (what kind of document — user-named, same as Folders) ============ */
+  const CATEGORY_PALETTE = ['#4E7FD1','#4FA98C','#C89B5C','#D2665A','#B07CC6','#D98B3F','#6B7280','#5EC2C7'];
+  function categoryColor(index){ return CATEGORY_PALETTE[index % CATEGORY_PALETTE.length]; }
+  function categoryInfo(id){
+    if(!id) return null;
+    const idx = state.categories.findIndex(c => c.id === id);
+    if(idx === -1) return null;
+    return {id, label: state.categories[idx].name, color: categoryColor(idx)};
+  }
 
   /* ============ PDF THUMBNAILS (lazy-loaded, best-effort) ============ */
   const pdfThumbCache = new Map();
@@ -1053,13 +1050,14 @@
   function openDB(){
     if(dbPromise) return dbPromise;
     dbPromise = new Promise((resolve, reject) => {
-      const req = indexedDB.open('docket-db', 3);
+      const req = indexedDB.open('docket-db', 4);
       req.onupgradeneeded = (e) => {
         const db = e.target.result;
         if(!db.objectStoreNames.contains('settings')) db.createObjectStore('settings', {keyPath:'key'});
         if(!db.objectStoreNames.contains('documents')) db.createObjectStore('documents', {keyPath:'id'});
         if(!db.objectStoreNames.contains('fsOrder')) db.createObjectStore('fsOrder', {keyPath:'id'});
         if(!db.objectStoreNames.contains('folders')) db.createObjectStore('folders', {keyPath:'id'});
+        if(!db.objectStoreNames.contains('categories')) db.createObjectStore('categories', {keyPath:'id'});
       };
       req.onblocked = () => {
         toast('Please close any other open Docket tabs, then reload this page', 'error');
@@ -1141,6 +1139,7 @@
 
   async function initApp(){
     await loadFolders();
+    await loadCategories();
     const capable = ('showDirectoryPicker' in window) && window.isSecureContext;
     if(capable){
       const savedHandle = await idbGet('settings', 'folderHandle').catch(()=>null);
@@ -1300,7 +1299,8 @@
         const blob = await getBlobFor(f);
         const data = await blobToDataURL(blob);
         docs.push({
-          name: f.name, important: !!f.important, expiryDate: f.expiryDate || null, category: f.category || null,
+          name: f.name, important: !!f.important, expiryDate: f.expiryDate || null,
+          categoryName: f.category ? ((state.categories.find(x => x.id === f.category)||{}).name || null) : null,
           folderName: f.folderId ? ((state.folders.find(x => x.id === f.folderId)||{}).name || null) : null,
           data
         });
@@ -1308,6 +1308,7 @@
       const payload = {
         app: 'docket', version: 1, exportedAt: new Date().toISOString(),
         folders: state.folders.map(fo => fo.name),
+        categories: state.categories.map(c => c.name),
         documents: docs
       };
       const blob = new Blob([JSON.stringify(payload)], {type:'application/json'});
@@ -1360,17 +1361,30 @@
         folderNameToId[fname.toLowerCase()] = id;
       }
 
+      const categoryNameToId = {};
+      state.categories.forEach(c => categoryNameToId[c.name.toLowerCase()] = c.id);
+      for(const cname of (payload.categories||[])){
+        if(!cname || categoryNameToId[cname.toLowerCase()]) continue;
+        const id = 'category_' + crypto.randomUUID();
+        const nextOrder = state.categories.reduce((m,c)=>Math.max(m,c.order||0), -1) + 1;
+        await idbPut('categories', {id, name: cname, order: nextOrder});
+        state.categories.push({id, name: cname, order: nextOrder});
+        categoryNameToId[cname.toLowerCase()] = id;
+      }
+
       let count = 0;
       for(const doc of payload.documents){
         try{
           const res = await fetch(doc.data);
           const blob = await res.blob();
           const folderId = doc.folderName ? (folderNameToId[doc.folderName.toLowerCase()]||null) : null;
-          await importSingleDocument(doc.name, blob, !!doc.important, doc.expiryDate||null, folderId, doc.category||null);
+          const categoryId = doc.categoryName ? (categoryNameToId[doc.categoryName.toLowerCase()]||null) : null;
+          await importSingleDocument(doc.name, blob, !!doc.important, doc.expiryDate||null, folderId, categoryId);
           count++;
         }catch(e){ /* skip unreadable entry, continue with the rest */ }
       }
       await loadFolders();
+      await loadCategories();
       if(state.mode === 'fs') await loadFromFolder(); else await loadFromLibrary();
       toast(count + ' documents restored', 'success');
       closeSettings();
@@ -1841,9 +1855,9 @@
       for(const f of affected){
         f.folderId = null;
         if(f.kind === 'lib'){
-          await idbPut('documents', {id:f.id, name:f.name, size:f.size, modified:f.modified, order:f.order, important:f.important, folderId:null, expiryDate:null, category:null, blob:f.blob});
+          await idbPut('documents', {id:f.id, name:f.name, size:f.size, modified:f.modified, order:f.order, important:f.important, folderId:null, expiryDate:f.expiryDate||null, category:f.category||null, blob:f.blob});
         } else {
-          await idbPut('fsOrder', {id: fsOrderKey(f.name), order:f.order, important:f.important, folderId:null, expiryDate:null, category:null});
+          await idbPut('fsOrder', {id: fsOrderKey(f.name), order:f.order, important:f.important, folderId:null, expiryDate:f.expiryDate||null, category:f.category||null});
         }
       }
       await loadFolders();
@@ -1854,6 +1868,104 @@
     }catch(err){
       toast('Could not delete folder', 'error');
     }
+  }
+
+  async function loadCategories(){
+    const categories = await idbGetAll('categories').catch(()=>[]);
+    state.categories = categories.sort((a,b) => (a.order||0) - (b.order||0));
+  }
+
+  async function createCategory(){
+    const name = (prompt('Name this category:')||'').trim();
+    if(!name) return;
+    const nextOrder = state.categories.reduce((m,c)=>Math.max(m,c.order||0), -1) + 1;
+    const id = 'category_' + crypto.randomUUID();
+    try{
+      await idbPut('categories', {id, name, order: nextOrder});
+      await loadCategories();
+      state.activeCategory = id;
+      renderCategoryBar();
+      renderAll();
+      toast('Category "' + name + '" created', 'success');
+    }catch(err){
+      toast('Could not create category', 'error');
+    }
+  }
+
+  async function renameCategoryPrompt(category){
+    const name = (prompt('Rename category:', category.name)||'').trim();
+    if(!name || name === category.name) return;
+    try{
+      await idbPut('categories', {id: category.id, name, order: category.order});
+      await loadCategories();
+      renderCategoryBar();
+      renderAll();
+    }catch(err){
+      toast('Could not rename category', 'error');
+    }
+  }
+
+  async function deleteCategoryConfirm(category){
+    if(!confirm('Delete category "' + category.name + '"? Documents keep their folder — only the category label is removed.')) return;
+    try{
+      await idbDelete('categories', category.id);
+      const affected = state.files.filter(f => f.category === category.id);
+      for(const f of affected){
+        f.category = null;
+        if(f.kind === 'lib'){
+          await idbPut('documents', {id:f.id, name:f.name, size:f.size, modified:f.modified, order:f.order, important:f.important, folderId:f.folderId||null, expiryDate:f.expiryDate||null, category:null, blob:f.blob});
+        } else {
+          await idbPut('fsOrder', {id: fsOrderKey(f.name), order:f.order, important:f.important, folderId:f.folderId||null, expiryDate:f.expiryDate||null, category:null});
+        }
+      }
+      await loadCategories();
+      if(state.activeCategory === category.id) state.activeCategory = null;
+      renderCategoryBar();
+      renderAll();
+      toast('Category deleted', 'success');
+    }catch(err){
+      toast('Could not delete category', 'error');
+    }
+  }
+
+  function renderCategoryBar(){
+    els.categoryBar.innerHTML = '';
+    const counts = {};
+    state.files.forEach(f => { if(f.category) counts[f.category] = (counts[f.category]||0)+1; });
+
+    const allChip = document.createElement('button');
+    allChip.className = 'folder-chip' + (state.activeCategory === null ? ' active' : '');
+    allChip.innerHTML = 'All categories <span class="count">' + state.files.length + '</span>';
+    allChip.addEventListener('click', () => { state.activeCategory = null; renderCategoryBar(); renderAll(); });
+    els.categoryBar.appendChild(allChip);
+
+    state.categories.forEach((cat, idx) => {
+      const chip = document.createElement('button');
+      const isActive = state.activeCategory === cat.id;
+      chip.className = 'folder-chip' + (isActive ? ' active' : '');
+      const dot = '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:' + categoryColor(idx) + ';margin-right:2px;"></span>';
+      chip.innerHTML = dot + escapeHtml(cat.name) + ' <span class="count">' + (counts[cat.id]||0) + '</span>';
+      chip.addEventListener('click', () => { state.activeCategory = cat.id; renderCategoryBar(); renderAll(); });
+      els.categoryBar.appendChild(chip);
+
+      if(isActive){
+        const manage = document.createElement('span');
+        manage.className = 'folder-chip-manage';
+        manage.innerHTML = `
+          <button title="Rename category" aria-label="Rename ${escapeHtml(cat.name)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+          <button title="Delete category" aria-label="Delete ${escapeHtml(cat.name)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button>
+        `;
+        manage.children[0].addEventListener('click', (e) => { e.stopPropagation(); renameCategoryPrompt(cat); });
+        manage.children[1].addEventListener('click', (e) => { e.stopPropagation(); deleteCategoryConfirm(cat); });
+        els.categoryBar.appendChild(manage);
+      }
+    });
+
+    const addChip = document.createElement('button');
+    addChip.className = 'folder-chip-add';
+    addChip.innerHTML = '+ New Category';
+    addChip.addEventListener('click', createCategory);
+    els.categoryBar.appendChild(addChip);
   }
 
   async function assignFolder(fileMeta, folderId){
@@ -2167,7 +2279,7 @@
     if(state.activeFolder !== null){
       list = list.filter(f => f.folderId === state.activeFolder);
     }
-    if(state.activeCategory){
+    if(state.activeCategory !== null){
       list = list.filter(f => f.category === state.activeCategory);
     }
     if(state.filterImportant){
@@ -2230,6 +2342,7 @@
   function renderAll(){
     revokeThumbUrls();
     renderFolderBar();
+    renderCategoryBar();
     const list = getFilteredSorted();
     els.fileCount.textContent = list.length + (list.length===1 ? ' document' : ' documents') +
       (state.search && state.files.length !== list.length ? ' (of ' + state.files.length + ')' : '');
@@ -2428,7 +2541,7 @@
     els.drawerFolderSelect.onchange = (e) => assignFolder(f, e.target.value || null);
 
     els.drawerCategorySelect.innerHTML = '<option value="">No category</option>' +
-      CATEGORIES.map(c => `<option value="${c.id}">${escapeHtml(c.label)}</option>`).join('');
+      state.categories.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
     els.drawerCategorySelect.value = f.category || '';
     els.drawerCategorySelect.onchange = (e) => setCategory(f, e.target.value || null);
 
@@ -2565,13 +2678,6 @@
 
   /* ============ EVENTS ============ */
   function bindEvents(){
-    els.categoryFilterSelect.innerHTML = '<option value="">All categories</option>' +
-      CATEGORIES.map(c => `<option value="${c.id}">${escapeHtml(c.label)}</option>`).join('');
-    els.categoryFilterSelect.addEventListener('change', (e) => {
-      state.activeCategory = e.target.value;
-      renderAll();
-    });
-
     els.connectBtn.addEventListener('click', () => {
       if(state.mode === 'library') return;
       if(state.permission === 'granted'){ connectFolder(); }
