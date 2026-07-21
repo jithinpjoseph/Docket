@@ -42,7 +42,7 @@
   }
 
   *{box-sizing:border-box;}
-  html,body{height:100%;}
+  html,body{height:100%; overflow-x:hidden;}
   [hidden]{ display:none !important; }
   body{
     margin:0;
@@ -657,7 +657,7 @@
     .topbar, .toolbar, .folder-bar{padding-left:calc((100% - 1352px)/2 + 24px); padding-right:calc((100% - 1352px)/2 + 24px);}
   }
   @supports (padding: max(0px)){
-    .topbar{padding-left:max(24px, env(safe-area-inset-left)); padding-right:max(24px, env(safe-area-inset-right));}
+    .topbar{padding-top:max(14px, env(safe-area-inset-top)); padding-left:max(24px, env(safe-area-inset-left)); padding-right:max(24px, env(safe-area-inset-right));}
     main{padding-left:max(24px, env(safe-area-inset-left)); padding-right:max(24px, env(safe-area-inset-right)); padding-bottom:max(60px, env(safe-area-inset-bottom));}
   }
 </style>
