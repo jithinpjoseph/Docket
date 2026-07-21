@@ -1,0 +1,2813 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Docket — Document Manager</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#14171C">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Docket">
+<style>
+  :root{
+    --bg:#14171C;
+    --bg-elevated:#1A1E25;
+    --card:#20242C;
+    --card-hover:#252A33;
+    --border:#2B303B;
+    --border-soft:#22262F;
+    --text:#ECE9E1;
+    --text-dim:#9299A8;
+    --text-faint:#5C6270;
+    --kraft:#C89B5C;
+    --kraft-dim:#8A6E42;
+    --teal:#4FA98C;
+    --red:#D2665A;
+    --amber:#D9A23F;
+    --radius:10px;
+    --mono: ui-monospace, "SFMono-Regular", "IBM Plex Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Inter", Arial, sans-serif;
+
+    --tab-pdf:#D2665A;
+    --tab-doc:#4E7FD1;
+    --tab-xls:#4FA98C;
+    --tab-ppt:#D98B3F;
+    --tab-img:#B07CC6;
+    --tab-txt:#8B92A0;
+    --tab-zip:#C89B5C;
+    --tab-other:#6B7280;
+  }
+
+  *{box-sizing:border-box;}
+  html,body{height:100%; overflow-x:hidden;}
+  [hidden]{ display:none !important; }
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--text);
+    font-family:var(--sans);
+    -webkit-tap-highlight-color:transparent;
+  }
+  ::selection{background:var(--kraft); color:#14171C;}
+
+  @media (prefers-reduced-motion: reduce){
+    *{animation-duration:0.001ms !important; transition-duration:0.001ms !important;}
+  }
+
+  button{font-family:inherit; cursor:pointer;}
+  input{font-family:inherit;}
+  button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focus-visible{
+    outline:2px solid var(--kraft);
+    outline-offset:2px;
+  }
+
+  #app{
+    min-height:100%;
+    display:flex;
+    flex-direction:column;
+  }
+
+  /* ---------- TOPBAR ---------- */
+  .topbar{
+    display:flex;
+    align-items:center;
+    gap:16px;
+    padding:14px 24px;
+    background:var(--bg-elevated);
+    border-bottom:1px solid var(--border);
+    position:sticky;
+    top:0;
+    z-index:20;
+    flex-wrap:wrap;
+  }
+  .brand{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    font-family:var(--mono);
+    font-weight:700;
+    font-size:18px;
+    letter-spacing:0.02em;
+    color:var(--text);
+    white-space:nowrap;
+  }
+  .brand-mark{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    width:26px; height:26px;
+    background:var(--kraft);
+    color:#14171C;
+    border-radius:5px;
+    font-size:14px;
+  }
+  .search-wrap{
+    flex:1 1 280px;
+    min-width:160px;
+    position:relative;
+  }
+  .search-wrap svg{
+    position:absolute; left:12px; top:50%; transform:translateY(-50%);
+    width:16px; height:16px; color:var(--text-faint);
+    pointer-events:none;
+  }
+  #searchInput{
+    width:100%;
+    background:var(--bg);
+    border:1px solid var(--border);
+    border-radius:8px;
+    padding:10px 12px 10px 36px;
+    color:var(--text);
+    font-size:14px;
+  }
+  #searchInput::placeholder{color:var(--text-faint);}
+  #searchInput:focus-visible{outline:2px solid var(--kraft); outline-offset:0;}
+
+  .topbar-actions{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    flex-wrap:wrap;
+  }
+
+  .btn-status{
+    display:flex; align-items:center; gap:7px;
+    background:var(--bg);
+    border:1px solid var(--border);
+    color:var(--text-dim);
+    padding:9px 14px;
+    border-radius:8px;
+    font-size:13px;
+    max-width:220px;
+    overflow:hidden;
+  }
+  .btn-status span.name{
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  }
+  .btn-status .dot{
+    width:7px; height:7px; border-radius:50%;
+    background:var(--text-faint);
+    flex:none;
+  }
+  .btn-status.connected{border-color:var(--teal); color:var(--text);}
+  .btn-status.connected .dot{background:var(--teal);}
+  .btn-status.needs-attention{border-color:var(--amber); color:var(--text);}
+  .btn-status.needs-attention .dot{background:var(--amber);}
+  .btn-status.static{cursor:default; opacity:0.85;}
+
+  .btn-primary{
+    display:flex; align-items:center; gap:6px;
+    background:var(--kraft);
+    color:#14171C;
+    border:none;
+    padding:10px 16px;
+    border-radius:8px;
+    font-weight:600;
+    font-size:13.5px;
+    white-space:nowrap;
+    transition:background 0.15s ease, transform 0.1s ease;
+  }
+  .btn-primary:hover{background:#DBAE72;}
+  .btn-primary:active{transform:scale(0.97);}
+
+  /* ---------- TOOLBAR ---------- */
+  .toolbar{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+    padding:12px 24px;
+    border-bottom:1px solid var(--border-soft);
+    flex-wrap:wrap;
+  }
+  .toolbar-left{
+    display:flex; align-items:center; gap:14px;
+    font-size:12.5px; color:var(--text-dim);
+    font-family:var(--mono);
+  }
+  .storage-bar{
+    width:110px; height:5px; background:var(--border); border-radius:3px; overflow:hidden;
+  }
+  .storage-bar-fill{
+    height:100%; background:var(--kraft); border-radius:3px;
+    transition:width 0.3s ease;
+  }
+  .toolbar-right{
+    display:flex; align-items:center; gap:10px;
+  }
+  #sortSelect{
+    background:var(--bg-elevated);
+    border:1px solid var(--border);
+    color:var(--text);
+    padding:8px 10px;
+    border-radius:7px;
+    font-size:12.5px;
+  }
+  .view-toggle{
+    display:flex; background:var(--bg-elevated); border:1px solid var(--border); border-radius:7px; overflow:hidden;
+  }
+  .view-toggle button{
+    background:none; border:none; color:var(--text-faint);
+    padding:7px 10px; display:flex; align-items:center;
+  }
+  .view-toggle button.active{background:var(--card); color:var(--kraft);}
+  .view-toggle button svg{width:15px; height:15px;}
+
+  .star-filter{
+    display:flex; align-items:center; gap:6px;
+    background:var(--bg-elevated); border:1px solid var(--border); color:var(--text-dim);
+    padding:8px 12px; border-radius:7px; font-size:12.5px; white-space:nowrap;
+  }
+  .star-filter svg{width:14px; height:14px;}
+  .star-filter[aria-pressed="true"]{border-color:var(--amber); color:var(--amber); background:rgba(217,162,63,0.1);}
+  .star-filter[aria-pressed="true"] svg{fill:var(--amber);}
+
+  /* ---------- FOLDER BAR ---------- */
+  .folder-bar{
+    display:flex; align-items:center; gap:8px;
+    padding:10px 24px; overflow-x:auto; -webkit-overflow-scrolling:touch;
+    border-bottom:1px solid var(--border-soft);
+    scrollbar-width:none;
+  }
+  .folder-bar::-webkit-scrollbar{display:none;}
+  .folder-chip{
+    display:flex; align-items:center; gap:6px; flex:none;
+    background:var(--bg-elevated); border:1px solid var(--border); color:var(--text-dim);
+    padding:7px 13px; border-radius:20px; font-size:12.5px; white-space:nowrap;
+  }
+  .folder-chip .count{color:var(--text-faint); font-family:var(--mono); font-size:11px;}
+  .folder-chip.active{border-color:var(--kraft); color:var(--text); background:rgba(200,155,92,0.12);}
+  .folder-chip.active .count{color:var(--kraft);}
+  .folder-chip .chip-icon{display:flex; align-items:center;}
+  .folder-chip .chip-icon svg{width:13px; height:13px;}
+  .folder-chip-manage{display:flex; gap:2px; margin-left:2px;}
+  .folder-chip-manage button{
+    background:none; border:none; color:var(--text-faint); padding:2px; display:flex; align-items:center;
+  }
+  .folder-chip-manage button svg{width:12px; height:12px;}
+  .folder-chip-manage button:hover{color:var(--kraft);}
+  .folder-chip-add{
+    display:flex; align-items:center; gap:5px; flex:none;
+    background:none; border:1px dashed var(--border); color:var(--text-faint);
+    padding:7px 13px; border-radius:20px; font-size:12.5px; white-space:nowrap;
+  }
+  .folder-chip-add:hover{color:var(--kraft); border-color:var(--kraft-dim);}
+  .drawer-folder-row select{
+    background:var(--bg); border:1px solid var(--border); color:var(--text);
+    padding:5px 8px; border-radius:6px; font-size:12px; font-family:var(--sans); max-width:150px;
+  }
+  .drawer-folder-row input[type="date"]{
+    background:var(--bg); border:1px solid var(--border); color:var(--text);
+    padding:5px 8px; border-radius:6px; font-size:12px; font-family:var(--sans); max-width:150px;
+    color-scheme:dark;
+  }
+  .expiry-badge{
+    display:inline-flex; align-items:center; gap:3px; font-size:10px; font-family:var(--mono);
+    padding:2px 6px; border-radius:4px; font-weight:700;
+  }
+  .expiry-badge.soon{background:rgba(217,162,63,0.15); color:var(--amber);}
+  .expiry-badge.expired{background:rgba(210,102,90,0.15); color:var(--red);}
+  .category-badge{
+    display:inline-flex; align-items:center; gap:4px; font-size:10px; font-family:var(--mono);
+    padding:2px 7px; border-radius:10px; font-weight:700; color:#fff;
+  }
+  #categoryFilterSelect{
+    background:var(--bg-elevated); border:1px solid var(--border); color:var(--text);
+    padding:8px 10px; border-radius:7px; font-size:12.5px;
+  }
+
+  /* ---------- MAIN ---------- */
+  main{
+    flex:1;
+    padding:22px 24px 60px;
+    position:relative;
+  }
+
+  #emptyState{
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center;
+    padding:80px 20px;
+    color:var(--text-dim);
+  }
+  #emptyState .tab-icon{
+    width:56px; height:56px; border-radius:10px 10px 3px 3px;
+    background:var(--card); border:1px solid var(--border);
+    display:flex; align-items:center; justify-content:center;
+    margin-bottom:18px; position:relative;
+  }
+  #emptyState .tab-icon::before{
+    content:""; position:absolute; top:-8px; left:12px; width:32px; height:8px;
+    background:var(--kraft-dim); border-radius:3px 3px 0 0;
+  }
+  #emptyState h2{font-size:16px; margin:0 0 6px; color:var(--text); font-weight:600;}
+  #emptyState p{font-size:13.5px; max-width:320px; line-height:1.5; margin:0 0 18px;}
+
+  .grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fill, minmax(190px, 1fr));
+    gap:18px 16px;
+  }
+  .grid.list-view{
+    display:flex; flex-direction:column; gap:2px;
+  }
+
+  .file-card{
+    position:relative;
+    background:var(--card);
+    border:1px solid var(--border);
+    border-radius:4px 10px 10px 10px;
+    padding:16px 14px 12px;
+    margin-top:10px;
+    transition:background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+    cursor:pointer;
+  }
+  .file-card:hover{background:var(--card-hover); border-color:#39404E;}
+
+  .file-tab{
+    position:absolute; top:-10px; left:14px;
+    padding:2px 9px;
+    font-family:var(--mono);
+    font-size:10px; font-weight:700; letter-spacing:0.04em;
+    color:#14171C;
+    border-radius:4px 4px 0 0;
+  }
+
+  .star-btn{
+    position:absolute; top:8px; right:8px;
+    background:rgba(20,23,28,0.6); border:1px solid var(--border);
+    color:var(--text-faint); width:26px; height:26px; border-radius:50%;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .star-btn svg{width:14px; height:14px;}
+  .star-btn:hover{color:var(--amber); border-color:var(--amber);}
+  .star-btn.active{color:var(--amber); border-color:var(--amber); background:rgba(217,162,63,0.15);}
+
+  .file-icon-row{
+    display:flex; align-items:center; justify-content:center;
+    height:64px;
+    margin-bottom:10px;
+    border-radius:6px;
+    background:var(--bg);
+    overflow:hidden;
+  }
+  .file-icon-row img{width:100%; height:100%; object-fit:cover;}
+  .file-icon-row .glyph{font-size:26px; color:var(--text-faint); font-family:var(--mono);}
+
+  .file-name{
+    font-size:13px; font-weight:600; color:var(--text);
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    margin-bottom:3px;
+  }
+  .file-meta{
+    font-size:11px; color:var(--text-faint); font-family:var(--mono);
+    display:flex; gap:6px;
+  }
+
+  .file-actions{
+    display:flex; gap:6px; margin-top:10px;
+  }
+  .file-actions button{
+    flex:1;
+    background:var(--bg);
+    border:1px solid var(--border);
+    color:var(--text-dim);
+    padding:6px 0;
+    border-radius:6px;
+    display:flex; align-items:center; justify-content:center;
+    transition:color 0.15s ease, border-color 0.15s ease;
+  }
+  .file-actions button svg{width:14px; height:14px;}
+  .file-actions button:hover{color:var(--kraft); border-color:var(--kraft-dim);}
+  .file-actions button.danger:hover{color:var(--red); border-color:var(--red);}
+
+  /* list view rows */
+  .grid.list-view .file-card{
+    margin-top:0;
+    border-radius:6px;
+    display:flex; align-items:center; gap:12px;
+    padding:9px 14px;
+  }
+  .grid.list-view .file-tab{position:static; padding:2px 8px; border-radius:4px; flex:none;}
+  .grid.list-view .star-btn{position:static; width:26px; height:26px; background:var(--bg); flex:none;}
+  .grid.list-view .file-icon-row{display:none;}
+  .grid.list-view .file-name{flex:1 1 auto; min-width:0; margin:0;}
+  .grid.list-view .file-meta{flex:none; width:130px; overflow:hidden;}
+  .grid.list-view .file-actions{margin:0; flex:none; width:auto;}
+  .grid.list-view .file-actions button{width:30px; flex:none;}
+
+  .drag-handle{
+    display:flex; align-items:center; justify-content:center; flex:none;
+    width:26px; height:26px; border-radius:6px;
+    background:none; border:none; color:var(--text-faint);
+    cursor:grab; touch-action:none;
+  }
+  .drag-handle svg{width:16px; height:16px;}
+  .drag-handle:hover{color:var(--kraft);}
+  .drag-handle:active{cursor:grabbing;}
+  .grid:not(.list-view) .drag-handle{display:none;}
+
+  .file-card.dragging{
+    box-shadow:0 10px 28px rgba(0,0,0,0.45);
+    border-color:var(--kraft-dim);
+    background:var(--card-hover);
+    z-index:5;
+    transition:none !important;
+  }
+  body.dragging-active{ user-select:none; -webkit-user-select:none; }
+  body.dragging-active .file-card:not(.dragging){ transition:transform 0.15s ease; }
+
+  /* ---------- DRAWER ---------- */
+  .drawer{
+    position:fixed; top:0; right:0; height:100%; width:340px;
+    background:var(--bg-elevated);
+    border-left:1px solid var(--border);
+    z-index:40;
+    display:flex; flex-direction:column;
+    transform:translateX(100%);
+    visibility:hidden;
+    transition:transform 0.28s cubic-bezier(0.2,0.8,0.2,1), visibility 0.28s;
+    box-shadow:-12px 0 30px rgba(0,0,0,0.35);
+  }
+  .drawer.open{transform:translateX(0); visibility:visible;}
+  .drawer-header{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:16px 18px; border-bottom:1px solid var(--border);
+  }
+  .drawer-header h3{margin:0; font-size:13px; color:var(--text-dim); font-family:var(--mono); font-weight:600;}
+  .drawer-close{background:none; border:none; color:var(--text-faint); font-size:18px; line-height:1;}
+  .drawer-close:hover{color:var(--text);}
+  .drawer-body{padding:20px 18px; overflow-y:auto; flex:1;}
+  .drawer-preview{
+    width:100%; height:180px; border-radius:8px; background:var(--bg);
+    display:flex; align-items:center; justify-content:center; overflow:hidden; margin-bottom:16px;
+  }
+  .drawer-preview img{width:100%; height:100%; object-fit:contain;}
+  .drawer-preview .glyph{font-size:40px; color:var(--text-faint); font-family:var(--mono);}
+  .drawer-name-row{display:flex; align-items:flex-start; justify-content:space-between; gap:8px; margin-bottom:6px;}
+  .drawer-name{font-size:15px; font-weight:600; word-break:break-word;}
+  .drawer-edit-btn{
+    flex:none; background:none; border:none; color:var(--text-faint);
+    padding:2px; display:flex; align-items:center;
+  }
+  .drawer-edit-btn svg{width:15px; height:15px;}
+  .drawer-edit-btn:hover{color:var(--kraft);}
+  .drawer-rename-form{display:flex; gap:6px; margin-bottom:14px;}
+  .drawer-rename-form input{
+    flex:1; background:var(--bg); border:1px solid var(--kraft-dim); border-radius:6px;
+    padding:8px 10px; color:var(--text); font-size:13px;
+  }
+  .drawer-rename-form button{
+    flex:none; width:32px; border-radius:6px; border:1px solid var(--border); background:var(--bg); color:var(--text-dim);
+  }
+  .drawer-rename-form button:hover{border-color:var(--kraft); color:var(--kraft);}
+  .drawer-name:not([hidden]) + .drawer-rename-form{margin-top:0;}
+  .drawer-meta-row{
+    display:flex; justify-content:space-between;
+    font-size:12.5px; padding:9px 0; border-bottom:1px solid var(--border-soft);
+    color:var(--text-dim);
+  }
+  .drawer-meta-row span:last-child{color:var(--text); font-family:var(--mono);}
+  .drawer-actions{display:flex; flex-direction:column; gap:8px; margin-top:20px;}
+  .drawer-actions button{
+    display:flex; align-items:center; justify-content:center; gap:8px;
+    padding:11px; border-radius:8px; font-size:13px; font-weight:600;
+    border:1px solid var(--border); background:var(--bg); color:var(--text);
+  }
+  .drawer-actions button:hover{border-color:var(--kraft);}
+  .drawer-actions button.primary{background:var(--kraft); color:#14171C; border:none;}
+  .drawer-actions button.primary:hover{background:#DBAE72;}
+  .drawer-actions button.danger{color:var(--red);}
+  .drawer-actions button.danger:hover{border-color:var(--red);}
+  .drawer-actions button.starred{border-color:var(--amber); color:var(--amber); background:rgba(217,162,63,0.1);}
+  .drawer-actions button:disabled{opacity:0.4; cursor:not-allowed; border-color:var(--border) !important; color:var(--text-faint) !important;}
+  .drawer-reorder-row{display:flex; gap:8px;}
+  .drawer-reorder-row button{flex:1; padding:9px 0; font-size:12.5px;}
+
+  /* ---------- MODAL (rename-on-upload) ---------- */
+  .modal-overlay{
+    position:fixed; inset:0; z-index:70;
+    background:rgba(10,12,15,0.65);
+    display:flex; align-items:center; justify-content:center;
+    padding:20px;
+    opacity:0; visibility:hidden; pointer-events:none;
+    transition:opacity 0.2s ease, visibility 0.2s ease;
+  }
+  .modal-overlay.open{opacity:1; visibility:visible; pointer-events:auto;}
+  .modal-card{
+    background:var(--bg-elevated); border:1px solid var(--border); border-radius:12px;
+    width:100%; max-width:440px; max-height:80vh;
+    display:flex; flex-direction:column;
+    box-shadow:0 20px 50px rgba(0,0,0,0.4);
+    transform:scale(0.94) translateY(10px);
+    transition:transform 0.22s cubic-bezier(0.2,0.8,0.2,1);
+  }
+  .modal-overlay.open .modal-card{transform:scale(1) translateY(0);}
+  .modal-header{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:16px 18px; border-bottom:1px solid var(--border);
+  }
+  .modal-header h3{margin:0; font-size:14px; font-weight:600; color:var(--text);}
+  .modal-body{padding:14px 18px; overflow-y:auto; flex:1;}
+  .modal-row{
+    display:flex; align-items:center; gap:10px;
+    padding:8px 0; border-bottom:1px solid var(--border-soft);
+  }
+  .modal-row:last-child{border-bottom:none;}
+  .modal-row-wrap .modal-row{border-bottom:none;}
+  .modal-row-wrap{border-bottom:1px solid var(--border-soft);}
+  .modal-row-wrap:last-child{border-bottom:none;}
+  .dupe-warning{font-size:11px; color:var(--amber); padding:0 0 8px 4px;}
+  .modal-row .tag{
+    flex:none; font-family:var(--mono); font-size:10px; font-weight:700;
+    padding:3px 6px; border-radius:4px; color:#14171C;
+  }
+  .modal-row input{
+    flex:1; min-width:0; background:var(--bg); border:1px solid var(--border); border-radius:6px;
+    padding:8px 10px; color:var(--text); font-size:13px;
+  }
+  .modal-row input:focus-visible{outline:2px solid var(--kraft); outline-offset:0;}
+  .modal-row .ext{flex:none; font-family:var(--mono); font-size:12px; color:var(--text-faint);}
+  .modal-row .remove-row{
+    flex:none; background:none; border:none; color:var(--text-faint); font-size:16px; padding:2px 4px;
+  }
+  .modal-row .remove-row:hover{color:var(--red);}
+  .modal-footer{
+    display:flex; gap:10px; padding:14px 18px; border-top:1px solid var(--border);
+  }
+  .modal-footer button{
+    flex:1; padding:11px; border-radius:8px; font-size:13.5px; font-weight:600;
+    border:1px solid var(--border); background:var(--bg); color:var(--text);
+  }
+  .modal-footer button.primary{background:var(--kraft); color:#14171C; border:none;}
+  .modal-footer button.primary:hover{background:#DBAE72;}
+  .modal-footer button:hover{border-color:var(--kraft);}
+
+  /* ---------- BULK SELECTION ---------- */
+  .bulk-bar{
+    position:fixed; bottom:0; left:0; right:0; z-index:60;
+    background:var(--bg-elevated); border-top:1px solid var(--border);
+    padding:12px 20px; display:flex; align-items:center; justify-content:space-between; gap:12px;
+    flex-wrap:wrap;
+    box-shadow:0 -8px 24px rgba(0,0,0,0.3);
+  }
+  #bulkCount{font-size:13px; color:var(--text-dim); font-family:var(--mono); white-space:nowrap;}
+  #bulkSelectAllBtn{
+    background:none; border:none; color:var(--kraft); font-size:12.5px; text-decoration:underline; padding:0;
+  }
+  .bulk-bar-actions{display:flex; gap:8px; flex-wrap:wrap;}
+  .bulk-bar-actions button{
+    background:var(--bg); border:1px solid var(--border); color:var(--text);
+    padding:9px 14px; border-radius:8px; font-size:12.5px; font-weight:600; white-space:nowrap;
+  }
+  .bulk-bar-actions button:hover{border-color:var(--kraft); color:var(--kraft);}
+  .bulk-bar-actions button.danger{color:var(--red);}
+  .bulk-bar-actions button.danger:hover{border-color:var(--red);}
+  .bulk-bar-actions button:disabled{opacity:0.4; cursor:not-allowed;}
+
+  .select-checkbox{
+    flex:none; width:22px; height:22px; border-radius:6px;
+    border:2px solid var(--border); background:var(--bg);
+    display:flex; align-items:center; justify-content:center; color:transparent;
+  }
+  .select-checkbox svg{width:13px; height:13px;}
+  .file-card.selected .select-checkbox{background:var(--kraft); border-color:var(--kraft); color:#14171C;}
+  .file-card.selected{border-color:var(--kraft-dim); background:rgba(200,155,92,0.08);}
+
+  .folder-pick-row{
+    display:flex; align-items:center; gap:10px; padding:11px 4px;
+    border-bottom:1px solid var(--border-soft); cursor:pointer; font-size:13.5px; color:var(--text);
+  }
+  .folder-pick-row:last-child{border-bottom:none;}
+  .folder-pick-row:hover{color:var(--kraft);}
+  .folder-pick-row .count{margin-left:auto; color:var(--text-faint); font-family:var(--mono); font-size:11.5px;}
+  .folder-pick-row.add-new{color:var(--kraft); font-weight:600;}
+
+  body.select-mode-active main{padding-bottom:110px;}
+
+  /* ---------- SETTINGS ---------- */
+  .settings-section{margin-bottom:22px;}
+  .settings-section:last-child{margin-bottom:0;}
+  .settings-section h4{margin:0 0 6px; font-size:13px; color:var(--text); font-weight:700;}
+  .settings-hint{font-size:12px; color:var(--text-faint); line-height:1.5; margin:0 0 10px;}
+  .settings-btn{
+    display:block; width:100%; padding:11px; margin-bottom:8px; border-radius:8px;
+    border:1px solid var(--border); background:var(--bg); color:var(--text); font-size:13px; font-weight:600;
+  }
+  .settings-btn:hover{border-color:var(--kraft); color:var(--kraft);}
+  .settings-btn.primary{background:var(--kraft); color:#14171C; border:none;}
+  .settings-btn.primary:hover{background:#DBAE72; color:#14171C;}
+  .settings-btn:last-child{margin-bottom:0;}
+
+  /* ---------- LOCK SCREEN ---------- */
+  .lock-screen{
+    position:fixed; inset:0; z-index:200; background:var(--bg);
+    display:flex; align-items:center; justify-content:center;
+  }
+  .lock-card{display:flex; flex-direction:column; align-items:center; text-align:center; padding:20px;}
+  .lock-card h2{margin:14px 0 4px; font-size:17px; color:var(--text);}
+  .lock-card p{margin:0 0 20px; font-size:13px; color:var(--text-faint);}
+  .lock-card p.error{color:var(--red);}
+  .pin-dots{display:flex; gap:12px; margin-bottom:26px;}
+  .pin-dots span{width:12px; height:12px; border-radius:50%; border:2px solid var(--border);}
+  .pin-dots span.filled{background:var(--kraft); border-color:var(--kraft);}
+  .pin-pad{display:grid; grid-template-columns:repeat(3, 64px); gap:14px;}
+  .pin-pad button{
+    width:64px; height:64px; border-radius:50%; background:var(--card); border:1px solid var(--border);
+    color:var(--text); font-size:20px; font-weight:600;
+  }
+  .pin-pad button.ghost{background:none; border:none; font-size:12px; color:var(--text-faint);}
+  .pin-pad button:active{background:var(--card-hover);}
+
+  /* ---------- TOASTS ---------- */
+  .toast-container{
+    position:fixed; bottom:20px; left:50%; transform:translateX(-50%);
+    z-index:80; display:flex; flex-direction:column; gap:8px; align-items:center;
+  }
+  .toast{
+    background:var(--card); border:1px solid var(--border);
+    color:var(--text); padding:10px 16px; border-radius:8px;
+    font-size:13px; box-shadow:0 6px 20px rgba(0,0,0,0.3);
+    animation:toastIn 0.2s ease;
+  }
+  .toast.error{border-color:var(--red); color:var(--red);}
+  .toast.success{border-color:var(--teal);}
+  @keyframes toastIn{from{opacity:0; transform:translateY(8px);} to{opacity:1; transform:translateY(0);}}
+
+  @media (max-width:640px){
+    .drawer{width:100%;}
+    .topbar{padding:12px 14px;}
+    main{padding:16px 14px 60px;}
+    .toolbar{padding:10px 14px;}
+    .folder-bar{padding:10px 14px;}
+  }
+  @media (max-width:480px){
+    .brand span:not(.brand-mark){display:none;}
+    .btn-primary{padding:10px 12px; font-size:12.5px;}
+    .btn-status{max-width:110px;}
+    .star-filter span{display:none;}
+    .toolbar-left{font-size:11.5px; gap:8px;}
+    .grid.list-view .file-meta{display:none;}
+    .grid{grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); gap:14px 10px;}
+  }
+  @media (min-width:1400px){
+    main{max-width:1400px; margin:0 auto; width:100%;}
+    .topbar, .toolbar, .folder-bar{padding-left:calc((100% - 1352px)/2 + 24px); padding-right:calc((100% - 1352px)/2 + 24px);}
+  }
+  @supports (padding: max(0px)){
+    .topbar{padding-top:max(14px, env(safe-area-inset-top)); padding-left:max(24px, env(safe-area-inset-left)); padding-right:max(24px, env(safe-area-inset-right));}
+    main{padding-left:max(24px, env(safe-area-inset-left)); padding-right:max(24px, env(safe-area-inset-right)); padding-bottom:max(60px, env(safe-area-inset-bottom));}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark">▤</span><span>Docket</span></div>
+    <div class="search-wrap">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input id="searchInput" type="text" placeholder="Search documents…" autocomplete="off">
+    </div>
+    <div class="topbar-actions">
+      <button id="settingsBtn" class="btn-status" title="Settings" aria-label="Settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+      <button id="connectBtn" class="btn-status"><span class="dot"></span><span class="name">Checking…</span></button>
+      <button id="addBtn" class="btn-primary">+ Add Document</button>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <div class="toolbar-left">
+      <span id="fileCount">0 documents</span>
+      <div id="storageWrap" style="display:none; align-items:center; gap:8px;">
+        <div class="storage-bar"><div class="storage-bar-fill" id="storageFill"></div></div>
+        <span id="storageText"></span>
+      </div>
+    </div>
+    <div class="toolbar-right">
+      <button id="importantFilterBtn" class="star-filter" title="Show only important" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+        <span>Important</span>
+      </button>
+      <button id="selectModeBtn" class="star-filter" title="Select multiple documents" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 20 6"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        <span>Select</span>
+      </button>
+      <select id="sortSelect">
+        <option value="custom">My Order</option>
+        <option value="date-desc">Newest first</option>
+        <option value="date-asc">Oldest first</option>
+        <option value="name-asc">Name A–Z</option>
+        <option value="name-desc">Name Z–A</option>
+        <option value="size-desc">Largest first</option>
+        <option value="size-asc">Smallest first</option>
+        <option value="type-asc">Type</option>
+        <option value="folder">Folder</option>
+        <option value="category">Category</option>
+      </select>
+      <div class="view-toggle">
+        <button data-view="grid" title="Grid view" aria-label="Grid view">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+        </button>
+        <button data-view="list" class="active" title="List view" aria-label="List view">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="folder-bar" id="folderBar"></div>
+  <div class="folder-bar" id="categoryBar"></div>
+
+  <main>
+    <div id="emptyState" hidden>
+      <div class="tab-icon">▤</div>
+      <h2 id="emptyTitle">No documents yet</h2>
+      <p id="emptyText">Add your first file — it'll be saved here and ready any time you come back.</p>
+      <button class="btn-primary" id="emptyAddBtn">+ Add Document</button>
+    </div>
+    <div class="grid list-view" id="fileGrid"></div>
+  </main>
+
+  <aside class="drawer" id="previewDrawer">
+    <div class="drawer-header">
+      <h3>Document</h3>
+      <button class="drawer-close" id="drawerClose" aria-label="Close">✕</button>
+    </div>
+    <div class="drawer-body">
+      <div class="drawer-preview" id="drawerPreview"><span class="glyph">FILE</span></div>
+      <div class="drawer-name-row">
+        <div class="drawer-name" id="drawerName"></div>
+        <button class="drawer-edit-btn" id="drawerRenameBtn" title="Rename" aria-label="Rename">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+        </button>
+      </div>
+      <div class="drawer-rename-form" id="drawerRenameForm" hidden>
+        <input type="text" id="drawerRenameInput">
+        <button id="drawerRenameSave" title="Save">✓</button>
+        <button id="drawerRenameCancel" title="Cancel">✕</button>
+      </div>
+      <div class="drawer-meta-row"><span>Type</span><span id="drawerType"></span></div>
+      <div class="drawer-meta-row"><span>Size</span><span id="drawerSize"></span></div>
+      <div class="drawer-meta-row"><span>Modified</span><span id="drawerDate"></span></div>
+      <div class="drawer-meta-row drawer-folder-row">
+        <span>Folder</span>
+        <select id="drawerFolderSelect"></select>
+      </div>
+      <div class="drawer-meta-row drawer-folder-row">
+        <span>Category</span>
+        <select id="drawerCategorySelect"></select>
+      </div>
+      <div class="drawer-meta-row drawer-folder-row">
+        <span>Expiry date</span>
+        <input type="date" id="drawerExpiryInput">
+      </div>
+      <div class="drawer-actions">
+        <button class="primary" id="drawerOpen">Open</button>
+        <button id="drawerShare">Share</button>
+        <button id="drawerStar">★ Mark Important</button>
+        <div class="drawer-reorder-row">
+          <button id="drawerMoveUp" title="Move up">↑ Move up</button>
+          <button id="drawerMoveDown" title="Move down">↓ Move down</button>
+        </div>
+        <button class="danger" id="drawerDelete">Delete</button>
+      </div>
+    </div>
+  </aside>
+
+  <div class="modal-overlay" id="nameModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Name your documents</h3>
+        <button class="drawer-close" id="nameModalClose" aria-label="Cancel">✕</button>
+      </div>
+      <div class="modal-body" id="nameModalList"></div>
+      <div class="modal-footer">
+        <button id="nameModalCancel">Cancel</button>
+        <button class="primary" id="nameModalSave">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="bulk-bar" id="bulkBar" hidden>
+    <span id="bulkCount">0 selected</span>
+    <button id="bulkSelectAllBtn">Select all</button>
+    <div class="bulk-bar-actions">
+      <button id="bulkMoveBtn">Move to folder</button>
+      <button id="bulkShareBtn">Share</button>
+      <button id="bulkStarBtn">★ Important</button>
+      <button id="bulkDeleteBtn" class="danger">Delete</button>
+      <button id="bulkCancelBtn">Cancel</button>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="folderPickerModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Move to folder</h3>
+        <button class="drawer-close" id="folderPickerClose" aria-label="Cancel">✕</button>
+      </div>
+      <div class="modal-body" id="folderPickerList"></div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="settingsModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Settings</h3>
+        <button class="drawer-close" id="settingsClose" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="settings-section">
+          <h4>Security</h4>
+          <p class="settings-hint">A PIN keeps Docket private if someone else picks up your phone. It's a light deterrent, not encryption.</p>
+          <button class="settings-btn" id="pinToggleBtn">Enable PIN lock</button>
+          <button class="settings-btn" id="pinChangeBtn" hidden>Change PIN</button>
+        </div>
+        <div class="settings-section">
+          <h4>Backup</h4>
+          <p class="settings-hint">Everything is stored in this browser only. Export a backup file regularly, especially before switching phones or clearing browser data.</p>
+          <button class="settings-btn primary" id="exportBackupBtn">Export Backup</button>
+          <button class="settings-btn" id="importBackupBtn">Import Backup</button>
+          <input type="file" id="backupFileInput" accept="application/json" hidden>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="lock-screen" id="lockScreen" hidden>
+    <div class="lock-card">
+      <div class="tab-icon">▤</div>
+      <h2>Docket is locked</h2>
+      <p id="lockError">Enter your PIN to continue</p>
+      <div class="pin-dots" id="pinDots"></div>
+      <div class="pin-pad" id="pinPad">
+        <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
+        <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+        <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
+        <button class="ghost" data-k="clear">Clear</button><button data-k="0">0</button><button class="ghost" data-k="back">⌫</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toastContainer"></div>
+  <input type="file" id="fileInput" multiple hidden>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ============ CONFIG / STATE ============ */
+  const state = {
+    mode: null,            // 'fs' | 'library'
+    permission: 'unknown',
+    folderHandle: null,
+    folderName: '',
+    files: [],              // normalized: {id,name,ext,size,modified,order,important,folderId,kind:'fs'|'lib', handle?, blob?}
+    view: 'list',
+    sortBy: 'custom',
+    search: '',
+    filterImportant: false,
+    folders: [],
+    activeFolder: null,
+    categories: [],
+    activeCategory: null,
+    selectMode: false,
+    selectedIds: new Set(),
+    pinEnabled: false,
+    pinHash: null,
+    pinBuffer: '',
+    pinFlow: null,
+    pendingNewPin: null
+  };
+
+  const $ = (sel) => document.querySelector(sel);
+  const els = {
+    connectBtn: $('#connectBtn'),
+    addBtn: $('#addBtn'),
+    emptyAddBtn: $('#emptyAddBtn'),
+    searchInput: $('#searchInput'),
+    sortSelect: $('#sortSelect'),
+    fileGrid: $('#fileGrid'),
+    emptyState: $('#emptyState'),
+    emptyTitle: $('#emptyTitle'),
+    emptyText: $('#emptyText'),
+    fileCount: $('#fileCount'),
+    storageWrap: $('#storageWrap'),
+    storageFill: $('#storageFill'),
+    storageText: $('#storageText'),
+    fileInput: $('#fileInput'),
+    toastContainer: $('#toastContainer'),
+    drawer: $('#previewDrawer'),
+    drawerClose: $('#drawerClose'),
+    drawerPreview: $('#drawerPreview'),
+    drawerName: $('#drawerName'),
+    drawerType: $('#drawerType'),
+    drawerSize: $('#drawerSize'),
+    drawerDate: $('#drawerDate'),
+    drawerOpen: $('#drawerOpen'),
+    drawerShare: $('#drawerShare'),
+    drawerDelete: $('#drawerDelete'),
+    drawerRenameBtn: $('#drawerRenameBtn'),
+    drawerRenameForm: $('#drawerRenameForm'),
+    drawerRenameInput: $('#drawerRenameInput'),
+    drawerRenameSave: $('#drawerRenameSave'),
+    drawerRenameCancel: $('#drawerRenameCancel'),
+    drawerMoveUp: $('#drawerMoveUp'),
+    drawerMoveDown: $('#drawerMoveDown'),
+    drawerStar: $('#drawerStar'),
+    importantFilterBtn: $('#importantFilterBtn'),
+    nameModal: $('#nameModal'),
+    nameModalList: $('#nameModalList'),
+    nameModalClose: $('#nameModalClose'),
+    nameModalCancel: $('#nameModalCancel'),
+    nameModalSave: $('#nameModalSave'),
+    folderBar: $('#folderBar'),
+    categoryBar: $('#categoryBar'),
+    drawerFolderSelect: $('#drawerFolderSelect'),
+    drawerCategorySelect: $('#drawerCategorySelect'),
+    selectModeBtn: $('#selectModeBtn'),
+    bulkBar: $('#bulkBar'),
+    bulkCount: $('#bulkCount'),
+    bulkSelectAllBtn: $('#bulkSelectAllBtn'),
+    bulkMoveBtn: $('#bulkMoveBtn'),
+    bulkStarBtn: $('#bulkStarBtn'),
+    bulkDeleteBtn: $('#bulkDeleteBtn'),
+    bulkCancelBtn: $('#bulkCancelBtn'),
+    folderPickerModal: $('#folderPickerModal'),
+    folderPickerList: $('#folderPickerList'),
+    folderPickerClose: $('#folderPickerClose'),
+    settingsBtn: $('#settingsBtn'),
+    settingsModal: $('#settingsModal'),
+    settingsClose: $('#settingsClose'),
+    pinToggleBtn: $('#pinToggleBtn'),
+    pinChangeBtn: $('#pinChangeBtn'),
+    exportBackupBtn: $('#exportBackupBtn'),
+    importBackupBtn: $('#importBackupBtn'),
+    backupFileInput: $('#backupFileInput'),
+    lockScreen: $('#lockScreen'),
+    lockError: $('#lockError'),
+    pinDots: $('#pinDots'),
+    pinPad: $('#pinPad'),
+    drawerExpiryInput: $('#drawerExpiryInput'),
+    bulkShareBtn: $('#bulkShareBtn'),
+    viewToggleBtns: document.querySelectorAll('.view-toggle button')
+  };
+
+  let activePreviewId = null;
+  let objectUrls = [];
+  let pendingFiles = [];
+
+  /* ============ TYPE MAP ============ */
+  const TYPE_MAP = {
+    pdf:  {label:'PDF',  color:'var(--tab-pdf)'},
+    doc:  {label:'DOC',  color:'var(--tab-doc)'},
+    docx: {label:'DOCX', color:'var(--tab-doc)'},
+    xls:  {label:'XLS',  color:'var(--tab-xls)'},
+    xlsx: {label:'XLSX', color:'var(--tab-xls)'},
+    csv:  {label:'CSV',  color:'var(--tab-xls)'},
+    ppt:  {label:'PPT',  color:'var(--tab-ppt)'},
+    pptx: {label:'PPTX', color:'var(--tab-ppt)'},
+    jpg:  {label:'IMG',  color:'var(--tab-img)'},
+    jpeg: {label:'IMG',  color:'var(--tab-img)'},
+    png:  {label:'IMG',  color:'var(--tab-img)'},
+    gif:  {label:'IMG',  color:'var(--tab-img)'},
+    webp: {label:'IMG',  color:'var(--tab-img)'},
+    svg:  {label:'IMG',  color:'var(--tab-img)'},
+    txt:  {label:'TXT',  color:'var(--tab-txt)'},
+    md:   {label:'MD',   color:'var(--tab-txt)'},
+    zip:  {label:'ZIP',  color:'var(--tab-zip)'},
+    rar:  {label:'RAR',  color:'var(--tab-zip)'},
+    "7z": {label:'7Z',   color:'var(--tab-zip)'}
+  };
+  function typeInfo(ext){ return TYPE_MAP[ext] || {label:(ext||'FILE').toUpperCase().slice(0,4), color:'var(--tab-other)'}; }
+  function isImage(ext){ return ['jpg','jpeg','png','gif','webp','svg'].includes(ext); }
+
+  /* ============ CATEGORIES (what kind of document — user-named, same as Folders) ============ */
+  const CATEGORY_PALETTE = ['#4E7FD1','#4FA98C','#C89B5C','#D2665A','#B07CC6','#D98B3F','#6B7280','#5EC2C7'];
+  function categoryColor(index){ return CATEGORY_PALETTE[index % CATEGORY_PALETTE.length]; }
+  function categoryInfo(id){
+    if(!id) return null;
+    const idx = state.categories.findIndex(c => c.id === id);
+    if(idx === -1) return null;
+    return {id, label: state.categories[idx].name, color: categoryColor(idx)};
+  }
+
+  /* ============ PDF THUMBNAILS (lazy-loaded, best-effort) ============ */
+  const pdfThumbCache = new Map();
+  let pdfJsLoadPromise = null;
+
+  function ensurePdfJs(){
+    if(window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+    if(pdfJsLoadPromise) return pdfJsLoadPromise;
+    pdfJsLoadPromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+      script.onload = () => {
+        try{
+          window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+          resolve(window.pdfjsLib);
+        }catch(e){ reject(e); }
+      };
+      script.onerror = reject;
+      document.head.appendChild(script);
+    });
+    return pdfJsLoadPromise;
+  }
+
+  async function getPdfThumbnail(fileId, blob){
+    if(pdfThumbCache.has(fileId)) return pdfThumbCache.get(fileId);
+    try{
+      const pdfjsLib = await ensurePdfJs();
+      const buf = await blob.arrayBuffer();
+      const doc = await pdfjsLib.getDocument({data: buf}).promise;
+      const page = await doc.getPage(1);
+      const viewport = page.getViewport({scale: 1});
+      const scale = 220 / viewport.width;
+      const scaledViewport = page.getViewport({scale});
+      const canvas = document.createElement('canvas');
+      canvas.width = scaledViewport.width;
+      canvas.height = scaledViewport.height;
+      await page.render({canvasContext: canvas.getContext('2d'), viewport: scaledViewport}).promise;
+      const dataUrl = canvas.toDataURL('image/png');
+      pdfThumbCache.set(fileId, dataUrl);
+      return dataUrl;
+    }catch(err){
+      pdfThumbCache.set(fileId, null); // don't retry a failed one every render
+      return null;
+    }
+  }
+
+  function extOf(name){ const m = /\.([a-zA-Z0-9]+)$/.exec(name); return m ? m[1].toLowerCase() : ''; }
+
+  /* ============ INDEXEDDB ============ */
+  let dbPromise = null;
+  function openDB(){
+    if(dbPromise) return dbPromise;
+    dbPromise = new Promise((resolve, reject) => {
+      const req = indexedDB.open('docket-db', 4);
+      req.onupgradeneeded = (e) => {
+        const db = e.target.result;
+        if(!db.objectStoreNames.contains('settings')) db.createObjectStore('settings', {keyPath:'key'});
+        if(!db.objectStoreNames.contains('documents')) db.createObjectStore('documents', {keyPath:'id'});
+        if(!db.objectStoreNames.contains('fsOrder')) db.createObjectStore('fsOrder', {keyPath:'id'});
+        if(!db.objectStoreNames.contains('folders')) db.createObjectStore('folders', {keyPath:'id'});
+        if(!db.objectStoreNames.contains('categories')) db.createObjectStore('categories', {keyPath:'id'});
+      };
+      req.onblocked = () => {
+        toast('Please close any other open Docket tabs, then reload this page', 'error');
+      };
+      req.onsuccess = () => {
+        const db = req.result;
+        // if a newer version of this app tries to open later, release our lock instead of blocking it forever
+        db.onversionchange = () => { db.close(); };
+        resolve(db);
+      };
+      req.onerror = () => reject(req.error);
+    });
+    return dbPromise;
+  }
+  async function idbGet(store, key){
+    const db = await openDB();
+    return new Promise((resolve,reject)=>{
+      const tx = db.transaction(store,'readonly');
+      const rq = tx.objectStore(store).get(key);
+      rq.onsuccess = () => resolve(rq.result);
+      rq.onerror = () => reject(rq.error);
+    });
+  }
+  async function idbGetAll(store){
+    const db = await openDB();
+    return new Promise((resolve,reject)=>{
+      const tx = db.transaction(store,'readonly');
+      const rq = tx.objectStore(store).getAll();
+      rq.onsuccess = () => resolve(rq.result || []);
+      rq.onerror = () => reject(rq.error);
+    });
+  }
+  async function idbPut(store, value){
+    const db = await openDB();
+    return new Promise((resolve,reject)=>{
+      const tx = db.transaction(store,'readwrite');
+      tx.objectStore(store).put(value);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+  async function idbDelete(store, key){
+    const db = await openDB();
+    return new Promise((resolve,reject)=>{
+      const tx = db.transaction(store,'readwrite');
+      tx.objectStore(store).delete(key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  /* ============ TOASTS ============ */
+  function toast(msg, type){
+    const t = document.createElement('div');
+    t.className = 'toast' + (type ? ' '+type : '');
+    t.textContent = msg;
+    els.toastContainer.appendChild(t);
+    setTimeout(()=>{ t.style.opacity='0'; t.style.transition='opacity .3s'; setTimeout(()=>t.remove(), 300); }, 2800);
+  }
+
+  /* ============ INIT ============ */
+  async function init(){
+    bindEvents();
+    const watchdog = setTimeout(() => {
+      toast('Taking longer than usual — try closing other Docket tabs and reloading', 'error');
+    }, 4000);
+    const pinHashSetting = await idbGet('settings', 'pinHash').catch(()=>null);
+    const pinEnabledSetting = await idbGet('settings', 'pinEnabled').catch(()=>null);
+    clearTimeout(watchdog);
+    state.pinHash = pinHashSetting ? pinHashSetting.value : null;
+    state.pinEnabled = !!(pinEnabledSetting && pinEnabledSetting.value && state.pinHash);
+    updatePinSettingsUI();
+    if(state.pinEnabled){
+      showLockScreen('unlock');
+    } else {
+      await initApp();
+    }
+  }
+
+  async function initApp(){
+    await loadFolders();
+    await loadCategories();
+    const capable = ('showDirectoryPicker' in window) && window.isSecureContext;
+    if(capable){
+      const savedHandle = await idbGet('settings', 'folderHandle').catch(()=>null);
+      if(savedHandle && savedHandle.value){
+        state.mode = 'fs';
+        state.folderHandle = savedHandle.value;
+        state.folderName = state.folderHandle.name;
+        const perm = await state.folderHandle.queryPermission({mode:'readwrite'}).catch(()=> 'prompt');
+        state.permission = perm;
+        if(perm === 'granted'){
+          await loadFromFolder();
+        } else {
+          state.files = [];
+          renderStatus();
+          renderEmpty();
+        }
+      } else {
+        state.mode = 'fs';
+        state.permission = 'none';
+        renderStatus();
+        renderEmpty();
+      }
+    } else {
+      state.mode = 'library';
+      await loadFromLibrary();
+    }
+    renderStatus();
+  }
+
+  /* ============ PIN LOCK ============ */
+  async function sha256Hex(str){
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2,'0')).join('');
+  }
+
+  function updatePinDots(){
+    els.pinDots.innerHTML = '';
+    for(let i=0;i<4;i++){
+      const dot = document.createElement('span');
+      if(i < state.pinBuffer.length) dot.classList.add('filled');
+      els.pinDots.appendChild(dot);
+    }
+  }
+
+  function showLockScreen(flow){
+    state.pinFlow = flow;
+    state.pinBuffer = '';
+    updatePinDots();
+    const messages = {
+      unlock: 'Enter your PIN to continue',
+      set: 'Choose a 4-digit PIN',
+      confirm: 'Re-enter your PIN to confirm',
+      'verify-disable': 'Enter your current PIN to disable lock',
+      'verify-change': 'Enter your current PIN',
+      'set-new': 'Choose a new 4-digit PIN',
+      'confirm-new': 'Re-enter the new PIN'
+    };
+    els.lockError.textContent = messages[flow] || 'Enter your PIN';
+    els.lockError.classList.remove('error');
+    els.lockScreen.hidden = false;
+  }
+  function hideLockScreen(){
+    els.lockScreen.hidden = true;
+    state.pinFlow = null;
+    state.pinBuffer = '';
+  }
+
+  async function handlePinComplete(){
+    const entered = state.pinBuffer;
+    const hash = await sha256Hex(entered);
+    if(state.pinFlow === 'unlock'){
+      if(hash === state.pinHash){
+        hideLockScreen();
+        await initApp();
+      } else {
+        pinError();
+      }
+    } else if(state.pinFlow === 'set'){
+      state.pendingNewPin = entered;
+      showLockScreen('confirm');
+    } else if(state.pinFlow === 'confirm'){
+      if(entered === state.pendingNewPin){
+        const h = await sha256Hex(entered);
+        await idbPut('settings', {key:'pinHash', value:h});
+        await idbPut('settings', {key:'pinEnabled', value:true});
+        state.pinHash = h; state.pinEnabled = true; state.pendingNewPin = null;
+        updatePinSettingsUI();
+        hideLockScreen();
+        toast('PIN lock enabled', 'success');
+      } else {
+        toast('PINs didn\'t match — try again', 'error');
+        showLockScreen('set');
+      }
+    } else if(state.pinFlow === 'verify-disable'){
+      if(hash === state.pinHash){
+        await idbPut('settings', {key:'pinEnabled', value:false});
+        state.pinEnabled = false;
+        updatePinSettingsUI();
+        hideLockScreen();
+        toast('PIN lock disabled', 'success');
+      } else {
+        pinError();
+      }
+    } else if(state.pinFlow === 'verify-change'){
+      if(hash === state.pinHash){
+        showLockScreen('set-new');
+      } else {
+        pinError();
+      }
+    } else if(state.pinFlow === 'set-new'){
+      state.pendingNewPin = entered;
+      showLockScreen('confirm-new');
+    } else if(state.pinFlow === 'confirm-new'){
+      if(entered === state.pendingNewPin){
+        const h = await sha256Hex(entered);
+        await idbPut('settings', {key:'pinHash', value:h});
+        state.pinHash = h; state.pendingNewPin = null;
+        hideLockScreen();
+        toast('PIN changed', 'success');
+      } else {
+        toast('PINs didn\'t match — try again', 'error');
+        showLockScreen('set-new');
+      }
+    }
+  }
+
+  function pinError(){
+    els.lockError.textContent = 'Incorrect PIN — try again';
+    els.lockError.classList.add('error');
+    state.pinBuffer = '';
+    updatePinDots();
+  }
+
+  function updatePinSettingsUI(){
+    els.pinToggleBtn.textContent = state.pinEnabled ? 'Disable PIN lock' : 'Enable PIN lock';
+    els.pinChangeBtn.hidden = !state.pinEnabled;
+  }
+
+  function openSettings(){ els.settingsModal.classList.add('open'); }
+  function closeSettings(){ els.settingsModal.classList.remove('open'); }
+
+  /* ============ BACKUP / RESTORE ============ */
+  function blobToDataURL(blob){
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(r.result);
+      r.onerror = reject;
+      r.readAsDataURL(blob);
+    });
+  }
+
+  async function exportBackup(){
+    toast('Preparing backup…');
+    try{
+      const docs = [];
+      for(const f of state.files){
+        const blob = await getBlobFor(f);
+        const data = await blobToDataURL(blob);
+        docs.push({
+          name: f.name, important: !!f.important, expiryDate: f.expiryDate || null,
+          categoryName: f.category ? ((state.categories.find(x => x.id === f.category)||{}).name || null) : null,
+          folderName: f.folderId ? ((state.folders.find(x => x.id === f.folderId)||{}).name || null) : null,
+          data
+        });
+      }
+      const payload = {
+        app: 'docket', version: 1, exportedAt: new Date().toISOString(),
+        folders: state.folders.map(fo => fo.name),
+        categories: state.categories.map(c => c.name),
+        documents: docs
+      };
+      const blob = new Blob([JSON.stringify(payload)], {type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const stamp = new Date().toISOString().slice(0,10);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'docket-backup-' + stamp + '.json';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url), 60000);
+      toast(docs.length + ' documents backed up', 'success');
+    }catch(err){
+      toast('Backup failed', 'error');
+    }
+  }
+
+  async function importSingleDocument(name, blob, important, expiryDate, folderId, category){
+    if(state.mode === 'lib'){
+      const id = 'lib:' + crypto.randomUUID();
+      const nextOrder = state.files.reduce((m,f)=>Math.max(m,f.order||0), -1) + 1;
+      await idbPut('documents', {
+        id, name, size: blob.size, modified: Date.now(), order: nextOrder,
+        important, expiryDate, folderId, category: category||null, blob
+      });
+    } else {
+      const uniqueName = await uniqueNameForFolder(name);
+      const handle = await state.folderHandle.getFileHandle(uniqueName, {create:true});
+      const writable = await handle.createWritable();
+      await writable.write(blob);
+      await writable.close();
+      const nextOrder = state.files.reduce((m,f)=>Math.max(m,f.order||0), -1) + 1;
+      await idbPut('fsOrder', {id: fsOrderKey(uniqueName), order: nextOrder, important, expiryDate, folderId, category: category||null});
+    }
+  }
+
+  async function importBackup(file){
+    toast('Restoring backup…');
+    try{
+      const text = await file.text();
+      const payload = JSON.parse(text);
+      if(!payload || !Array.isArray(payload.documents)) throw new Error('bad file');
+
+      const folderNameToId = {};
+      state.folders.forEach(fo => folderNameToId[fo.name.toLowerCase()] = fo.id);
+      for(const fname of (payload.folders||[])){
+        if(!fname || folderNameToId[fname.toLowerCase()]) continue;
+        const id = 'folder_' + crypto.randomUUID();
+        const nextOrder = state.folders.reduce((m,f)=>Math.max(m,f.order||0), -1) + 1;
+        await idbPut('folders', {id, name: fname, order: nextOrder});
+        state.folders.push({id, name: fname, order: nextOrder});
+        folderNameToId[fname.toLowerCase()] = id;
+      }
+
+      const categoryNameToId = {};
+      state.categories.forEach(c => categoryNameToId[c.name.toLowerCase()] = c.id);
+      for(const cname of (payload.categories||[])){
+        if(!cname || categoryNameToId[cname.toLowerCase()]) continue;
+        const id = 'category_' + crypto.randomUUID();
+        const nextOrder = state.categories.reduce((m,c)=>Math.max(m,c.order||0), -1) + 1;
+        await idbPut('categories', {id, name: cname, order: nextOrder});
+        state.categories.push({id, name: cname, order: nextOrder});
+        categoryNameToId[cname.toLowerCase()] = id;
+      }
+
+      let count = 0;
+      for(const doc of payload.documents){
+        try{
+          const res = await fetch(doc.data);
+          const blob = await res.blob();
+          const folderId = doc.folderName ? (folderNameToId[doc.folderName.toLowerCase()]||null) : null;
+          const categoryId = doc.categoryName ? (categoryNameToId[doc.categoryName.toLowerCase()]||null) : null;
+          await importSingleDocument(doc.name, blob, !!doc.important, doc.expiryDate||null, folderId, categoryId);
+          count++;
+        }catch(e){ /* skip unreadable entry, continue with the rest */ }
+      }
+      await loadFolders();
+      await loadCategories();
+      if(state.mode === 'fs') await loadFromFolder(); else await loadFromLibrary();
+      toast(count + ' documents restored', 'success');
+      closeSettings();
+    }catch(err){
+      toast('Could not read that backup file', 'error');
+    }
+  }
+
+
+  /* ============ FS MODE ============ */
+  async function connectFolder(){
+    try{
+      const handle = await window.showDirectoryPicker({id:'docket', mode:'readwrite'});
+      state.folderHandle = handle;
+      state.folderName = handle.name;
+      state.permission = 'granted';
+      await idbPut('settings', {key:'folderHandle', value:handle});
+      toast('Folder connected: ' + handle.name, 'success');
+      await loadFromFolder();
+      renderStatus();
+    }catch(err){
+      if(err.name !== 'AbortError') toast('Could not connect folder', 'error');
+    }
+  }
+
+  async function reconnectPermission(){
+    try{
+      const perm = await state.folderHandle.requestPermission({mode:'readwrite'});
+      state.permission = perm;
+      if(perm === 'granted'){
+        await loadFromFolder();
+        toast('Folder reconnected', 'success');
+      } else {
+        toast('Permission was not granted', 'error');
+      }
+      renderStatus();
+    }catch(err){
+      toast('Could not reconnect — try selecting the folder again', 'error');
+      connectFolder();
+    }
+  }
+
+  function fsOrderKey(name){ return state.folderName + '::' + name; }
+
+  async function loadFromFolder(){
+    const files = [];
+    try{
+      for await (const [name, handle] of state.folderHandle.entries()){
+        if(handle.kind !== 'file') continue;
+        const file = await handle.getFile();
+        files.push({
+          id: 'fs:'+name,
+          name,
+          ext: extOf(name),
+          size: file.size,
+          modified: file.lastModified,
+          kind: 'fs',
+          handle
+        });
+      }
+    }catch(err){
+      toast('Could not read folder contents', 'error');
+    }
+    // attach manual order + important flag, assigning defaults for any file seen for the first time
+    let maxOrder = -1;
+    const orderEntries = await idbGetAll('fsOrder').catch(()=>[]);
+    const orderMap = {};
+    orderEntries.forEach(o => {
+      orderMap[o.id] = o;
+      if(o.order > maxOrder) maxOrder = o.order;
+    });
+    for(const f of files){
+      const key = fsOrderKey(f.name);
+      if(orderMap[key] !== undefined){
+        f.order = orderMap[key].order;
+        f.important = !!orderMap[key].important;
+        f.folderId = orderMap[key].folderId || null;
+        f.expiryDate = orderMap[key].expiryDate || null;
+        f.category = orderMap[key].category || null;
+      } else {
+        maxOrder++;
+        f.order = maxOrder;
+        f.important = false;
+        f.folderId = null;
+        f.expiryDate = null;
+        f.category = null;
+        await idbPut('fsOrder', {id:key, order:maxOrder, important:false, folderId:null, expiryDate:null, category:null});
+      }
+    }
+    state.files = files;
+    renderAll();
+  }
+
+  async function writeFilesToFolder(fileList){
+    let count = 0;
+    for(const file of fileList){
+      try{
+        const uniqueName = await uniqueNameForFolder(file.name);
+        const handle = await state.folderHandle.getFileHandle(uniqueName, {create:true});
+        const writable = await handle.createWritable();
+        await writable.write(file);
+        await writable.close();
+        count++;
+      }catch(err){
+        toast('Failed to save ' + file.name, 'error');
+      }
+    }
+    if(count){
+      toast(count + (count===1?' document':' documents') + ' saved', 'success');
+      await loadFromFolder();
+    }
+  }
+
+  async function uniqueNameForFolder(name){
+    let candidate = name;
+    let i = 1;
+    while(true){
+      try{
+        await state.folderHandle.getFileHandle(candidate);
+        const dot = name.lastIndexOf('.');
+        const base = dot>0 ? name.slice(0,dot) : name;
+        const ext = dot>0 ? name.slice(dot) : '';
+        candidate = base + ' (' + (i++) + ')' + ext;
+      }catch(e){
+        return candidate; // not found -> free to use
+      }
+    }
+  }
+
+  /* ============ LIBRARY MODE (IndexedDB) ============ */
+  async function loadFromLibrary(){
+    const docs = await idbGetAll('documents').catch(()=>[]);
+    state.files = docs.map((d,i) => ({
+      id: d.id, name: d.name, ext: extOf(d.name), size: d.size,
+      modified: d.modified, order: d.order !== undefined ? d.order : i,
+      important: !!d.important, folderId: d.folderId || null, expiryDate: d.expiryDate || null, category: d.category || null, kind: 'lib', blob: d.blob
+    }));
+    renderAll();
+    updateStorageMeter();
+  }
+
+  async function writeFilesToLibrary(fileList){
+    let count = 0;
+    let nextOrder = state.files.reduce((m,f)=>Math.max(m, f.order||0), -1) + 1;
+    for(const file of fileList){
+      try{
+        const id = 'lib:' + crypto.randomUUID();
+        await idbPut('documents', {
+          id, name: file.name, size: file.size,
+          modified: file.lastModified || Date.now(), order: nextOrder++, important:false, folderId: state.activeFolder||null, expiryDate:null, category:null, blob: file
+        });
+        count++;
+      }catch(err){
+        toast('Failed to save ' + file.name, 'error');
+      }
+    }
+    if(count){
+      toast(count + (count===1?' document':' documents') + ' saved', 'success');
+      await loadFromLibrary();
+    }
+  }
+
+  async function updateStorageMeter(){
+    if(state.mode !== 'library') { els.storageWrap.style.display='none'; return; }
+    els.storageWrap.style.display = 'flex';
+    if(navigator.storage && navigator.storage.estimate){
+      try{
+        const est = await navigator.storage.estimate();
+        const pct = est.quota ? Math.min(100, (est.usage/est.quota)*100) : 0;
+        els.storageFill.style.width = pct.toFixed(1) + '%';
+        els.storageText.textContent = formatBytes(est.usage||0) + ' used';
+      }catch(e){
+        els.storageWrap.style.display='none';
+      }
+    } else {
+      els.storageWrap.style.display='none';
+    }
+  }
+
+  /* ============ SHARED ADD FLOW ============ */
+  async function handleIncomingFiles(fileList){
+    const files = Array.from(fileList);
+    if(!files.length) return;
+    if(state.mode === 'fs'){
+      if(state.permission !== 'granted'){
+        toast('Connect a folder first', 'error');
+        return;
+      }
+      await writeFilesToFolder(files);
+    } else {
+      await writeFilesToLibrary(files);
+    }
+  }
+
+  /* ============ OPEN / SHARE / DELETE ============ */
+  async function getBlobFor(fileMeta){
+    if(fileMeta.kind === 'fs'){
+      return await fileMeta.handle.getFile();
+    }
+    return fileMeta.blob;
+  }
+
+  async function openDocument(fileMeta){
+    try{
+      const blob = await getBlobFor(fileMeta);
+      const url = URL.createObjectURL(blob);
+      const viewable = isImage(fileMeta.ext) || fileMeta.ext === 'pdf' || fileMeta.ext === 'txt';
+      if(viewable){
+        window.open(url, '_blank');
+      } else {
+        const a = document.createElement('a');
+        a.href = url; a.download = fileMeta.name;
+        document.body.appendChild(a); a.click(); a.remove();
+      }
+      setTimeout(()=>URL.revokeObjectURL(url), 60000);
+    }catch(err){
+      toast('Could not open ' + fileMeta.name, 'error');
+    }
+  }
+
+  async function shareDocument(fileMeta){
+    try{
+      const blob = await getBlobFor(fileMeta);
+      const file = new File([blob], fileMeta.name, {type: blob.type || ''});
+      if(navigator.canShare && navigator.canShare({files:[file]})){
+        await navigator.share({files:[file], title: fileMeta.name});
+      } else if(navigator.share){
+        await navigator.share({title: fileMeta.name, text: fileMeta.name});
+      } else {
+        toast('Sharing isn\'t supported in this browser — opening instead', 'error');
+        openDocument(fileMeta);
+      }
+    }catch(err){
+      if(err.name !== 'AbortError') toast('Could not share ' + fileMeta.name, 'error');
+    }
+  }
+
+  async function deleteDocument(fileMeta){
+    if(!confirm('Delete "' + fileMeta.name + '"? This cannot be undone.')) return;
+    try{
+      if(fileMeta.kind === 'fs'){
+        await state.folderHandle.removeEntry(fileMeta.name);
+        await loadFromFolder();
+      } else {
+        await idbDelete('documents', fileMeta.id);
+        await loadFromLibrary();
+      }
+      toast('Deleted ' + fileMeta.name);
+      closeDrawer();
+    }catch(err){
+      toast('Could not delete ' + fileMeta.name, 'error');
+    }
+  }
+
+  async function renameDocument(fileMeta, rawName){
+    const newName = (rawName||'').trim();
+    if(!newName || newName === fileMeta.name) return false;
+    try{
+      if(fileMeta.kind === 'lib'){
+        await idbPut('documents', {
+          id: fileMeta.id, name: newName, size: fileMeta.size,
+          modified: fileMeta.modified, order: fileMeta.order, important: fileMeta.important, folderId:fileMeta.folderId||null, expiryDate:fileMeta.expiryDate||null, category:fileMeta.category||null, blob: fileMeta.blob
+        });
+        await loadFromLibrary();
+      } else {
+        try{
+          await state.folderHandle.getFileHandle(newName);
+          toast('A file named "' + newName + '" already exists', 'error');
+          return false;
+        }catch(e){ /* not found — good, name is free */ }
+        const blob = await fileMeta.handle.getFile();
+        const newHandle = await state.folderHandle.getFileHandle(newName, {create:true});
+        const writable = await newHandle.createWritable();
+        await writable.write(blob);
+        await writable.close();
+        await state.folderHandle.removeEntry(fileMeta.name);
+        await idbDelete('fsOrder', fsOrderKey(fileMeta.name));
+        await idbPut('fsOrder', {id: fsOrderKey(newName), order: fileMeta.order, important: fileMeta.important, folderId:fileMeta.folderId||null, expiryDate:fileMeta.expiryDate||null, category:fileMeta.category||null});
+        await loadFromFolder();
+      }
+      toast('Renamed to ' + newName, 'success');
+      return true;
+    }catch(err){
+      toast('Could not rename ' + fileMeta.name, 'error');
+      return false;
+    }
+  }
+
+  async function moveDocument(fileMeta, direction){
+    // operate on the full custom-order list (unaffected by search) so positions stay predictable
+    const ordered = state.files.slice().sort((a,b) => (a.order||0) - (b.order||0));
+    const idx = ordered.findIndex(f => f.id === fileMeta.id);
+    const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
+    if(idx === -1 || swapIdx < 0 || swapIdx >= ordered.length) return;
+    const a = ordered[idx], b = ordered[swapIdx];
+    const tmp = a.order; a.order = b.order; b.order = tmp;
+    try{
+      if(a.kind === 'lib'){
+        await idbPut('documents', {id:a.id, name:a.name, size:a.size, modified:a.modified, order:a.order, important:a.important, folderId:a.folderId||null, expiryDate:a.expiryDate||null, category:a.category||null, blob:a.blob});
+        await idbPut('documents', {id:b.id, name:b.name, size:b.size, modified:b.modified, order:b.order, important:b.important, folderId:b.folderId||null, expiryDate:b.expiryDate||null, category:b.category||null, blob:b.blob});
+      } else {
+        await idbPut('fsOrder', {id: fsOrderKey(a.name), order: a.order, important: a.important, folderId:a.folderId||null, expiryDate:a.expiryDate||null, category:a.category||null});
+        await idbPut('fsOrder', {id: fsOrderKey(b.name), order: b.order, important: b.important, folderId:b.folderId||null, expiryDate:b.expiryDate||null, category:b.category||null});
+      }
+      renderAll();
+      if(els.drawer.classList.contains('open') && els.drawer.dataset.fileId === fileMeta.id) openDrawer(a);
+    }catch(err){
+      toast('Could not reorder', 'error');
+    }
+  }
+
+  /* ============ DRAG TO REORDER (pointer events, touch-friendly) ============ */
+  let dragCtx = null;
+
+  function startDrag(e, cardEl, fileMeta){
+    if(e.button !== undefined && e.button !== 0) return;
+    e.preventDefault();
+    const grid = els.fileGrid;
+    const rows = Array.from(grid.children).filter(el => el.classList.contains('file-card'));
+    const originalIndex = {};
+    const rowsById = {};
+    rows.forEach((row, i) => { originalIndex[row.dataset.id] = i; rowsById[row.dataset.id] = row; });
+
+    const rect = cardEl.getBoundingClientRect();
+    const styles = getComputedStyle(grid);
+    const gap = parseFloat(styles.rowGap || styles.gap || '2') || 2;
+
+    dragCtx = {
+      draggedId: fileMeta.id,
+      cardEl,
+      rows,
+      originalIndex,
+      rowsById,
+      rowHeight: rect.height + gap,
+      order: rows.map(r => r.dataset.id),
+      currentVisualIndex: originalIndex[fileMeta.id],
+      startY: e.clientY,
+      pointerId: e.pointerId,
+      handleEl: e.currentTarget
+    };
+    try{ dragCtx.handleEl.setPointerCapture(e.pointerId); }catch(err){}
+    cardEl.classList.add('dragging');
+    document.body.classList.add('dragging-active');
+  }
+
+  function updateDragVisual(){
+    const {order, originalIndex, rowsById, rowHeight, draggedId} = dragCtx;
+    order.forEach(id => {
+      if(id === draggedId) return;
+      const row = rowsById[id];
+      const newPos = order.indexOf(id);
+      const orig = originalIndex[id];
+      row.style.transform = `translateY(${(newPos - orig) * rowHeight}px)`;
+    });
+  }
+
+  function onDragMove(e){
+    if(!dragCtx || e.pointerId !== dragCtx.pointerId) return;
+    const dy = e.clientY - dragCtx.startY;
+    dragCtx.cardEl.style.transform = `translateY(${dy}px)`;
+    const draggedOrig = dragCtx.originalIndex[dragCtx.draggedId];
+    let newIdx = Math.round(draggedOrig + dy / dragCtx.rowHeight);
+    newIdx = Math.max(0, Math.min(dragCtx.rows.length - 1, newIdx));
+    if(newIdx !== dragCtx.currentVisualIndex){
+      const arr = dragCtx.order.filter(id => id !== dragCtx.draggedId);
+      arr.splice(newIdx, 0, dragCtx.draggedId);
+      dragCtx.order = arr;
+      dragCtx.currentVisualIndex = newIdx;
+      updateDragVisual();
+    }
+  }
+
+  async function onDragEnd(e){
+    if(!dragCtx || (e && e.pointerId !== dragCtx.pointerId)) return;
+    const ctx = dragCtx;
+    dragCtx = null;
+    document.body.classList.remove('dragging-active');
+    ctx.cardEl.classList.remove('dragging');
+    ctx.cardEl.style.transform = '';
+    ctx.order.forEach(id => { if(ctx.rowsById[id]) ctx.rowsById[id].style.transform = ''; });
+
+    // did the order actually change?
+    const changed = ctx.order.some((id, i) => id !== ctx.rows[i].dataset.id);
+    if(!changed) return;
+
+    // renumber sequentially according to the new visual order and persist changed ones
+    try{
+      for(let i = 0; i < ctx.order.length; i++){
+        const f = state.files.find(x => x.id === ctx.order[i]);
+        if(!f || f.order === i) continue;
+        f.order = i;
+        if(f.kind === 'lib'){
+          await idbPut('documents', {id:f.id, name:f.name, size:f.size, modified:f.modified, order:f.order, important:f.important, folderId:f.folderId||null, expiryDate:f.expiryDate||null, category:f.category||null, blob:f.blob});
+        } else {
+          await idbPut('fsOrder', {id: fsOrderKey(f.name), order:f.order, important:f.important, folderId:f.folderId||null, expiryDate:f.expiryDate||null, category:f.category||null});
+        }
+      }
+      renderAll();
+    }catch(err){
+      toast('Could not save new order', 'error');
+      renderAll();
+    }
+  }
+
+  async function toggleImportant(fileMeta){
+    const next = !fileMeta.important;
+    fileMeta.important = next; // optimistic
+    renderAll();
+    if(els.drawer.classList.contains('open') && els.drawer.dataset.fileId === fileMeta.id) updateDrawerStar(fileMeta);
+    try{
+      if(fileMeta.kind === 'lib'){
+        await idbPut('documents', {
+          id: fileMeta.id, name: fileMeta.name, size: fileMeta.size,
+          modified: fileMeta.modified, order: fileMeta.order, important: next, folderId:fileMeta.folderId||null, expiryDate:fileMeta.expiryDate||null, category:fileMeta.category||null, blob: fileMeta.blob
+        });
+      } else {
+        await idbPut('fsOrder', {id: fsOrderKey(fileMeta.name), order: fileMeta.order, important: next, folderId:fileMeta.folderId||null, expiryDate:fileMeta.expiryDate||null, category:fileMeta.category||null});
+      }
+    }catch(err){
+      fileMeta.important = !next;
+      renderAll();
+      toast('Could not update importance', 'error');
+    }
+  }
+
+  /* ============ FOLDERS ============ */
+  async function loadFolders(){
+    const folders = await idbGetAll('folders').catch(()=>[]);
+    state.folders = folders.sort((a,b) => (a.order||0) - (b.order||0));
+  }
+
+  async function createFolder(){
+    const name = (prompt('Name this folder:')||'').trim();
+    if(!name) return;
+    const nextOrder = state.folders.reduce((m,f)=>Math.max(m,f.order||0), -1) + 1;
+    const id = 'folder_' + crypto.randomUUID();
+    try{
+      await idbPut('folders', {id, name, order: nextOrder});
+      await loadFolders();
+      state.activeFolder = id;
+      renderFolderBar();
+      renderAll();
+      toast('Folder "' + name + '" created', 'success');
+    }catch(err){
+      toast('Could not create folder', 'error');
+    }
+  }
+
+  async function renameFolderPrompt(folder){
+    const name = (prompt('Rename folder:', folder.name)||'').trim();
+    if(!name || name === folder.name) return;
+    try{
+      await idbPut('folders', {id: folder.id, name, order: folder.order});
+      await loadFolders();
+      renderFolderBar();
+      renderAll();
+    }catch(err){
+      toast('Could not rename folder', 'error');
+    }
+  }
+
+  async function deleteFolderConfirm(folder){
+    if(!confirm('Delete folder "' + folder.name + '"? Documents inside will move back to unfiled — they won\'t be deleted.')) return;
+    try{
+      await idbDelete('folders', folder.id);
+      // unfile any documents that referenced this folder
+      const affected = state.files.filter(f => f.folderId === folder.id);
+      for(const f of affected){
+        f.folderId = null;
+        if(f.kind === 'lib'){
+          await idbPut('documents', {id:f.id, name:f.name, size:f.size, modified:f.modified, order:f.order, important:f.important, folderId:null, expiryDate:f.expiryDate||null, category:f.category||null, blob:f.blob});
+        } else {
+          await idbPut('fsOrder', {id: fsOrderKey(f.name), order:f.order, important:f.important, folderId:null, expiryDate:f.expiryDate||null, category:f.category||null});
+        }
+      }
+      await loadFolders();
+      if(state.activeFolder === folder.id) state.activeFolder = null;
+      renderFolderBar();
+      renderAll();
+      toast('Folder deleted', 'success');
+    }catch(err){
+      toast('Could not delete folder', 'error');
+    }
+  }
+
+  async function loadCategories(){
+    const categories = await idbGetAll('categories').catch(()=>[]);
+    state.categories = categories.sort((a,b) => (a.order||0) - (b.order||0));
+  }
+
+  async function createCategory(){
+    const name = (prompt('Name this category:')||'').trim();
+    if(!name) return;
+    const nextOrder = state.categories.reduce((m,c)=>Math.max(m,c.order||0), -1) + 1;
+    const id = 'category_' + crypto.randomUUID();
+    try{
+      await idbPut('categories', {id, name, order: nextOrder});
+      await loadCategories();
+      state.activeCategory = id;
+      renderCategoryBar();
+      renderAll();
+      toast('Category "' + name + '" created', 'success');
+    }catch(err){
+      toast('Could not create category', 'error');
+    }
+  }
+
+  async function renameCategoryPrompt(category){
+    const name = (prompt('Rename category:', category.name)||'').trim();
+    if(!name || name === category.name) return;
+    try{
+      await idbPut('categories', {id: category.id, name, order: category.order});
+      await loadCategories();
+      renderCategoryBar();
+      renderAll();
+    }catch(err){
+      toast('Could not rename category', 'error');
+    }
+  }
+
+  async function deleteCategoryConfirm(category){
+    if(!confirm('Delete category "' + category.name + '"? Documents keep their folder — only the category label is removed.')) return;
+    try{
+      await idbDelete('categories', category.id);
+      const affected = state.files.filter(f => f.category === category.id);
+      for(const f of affected){
+        f.category = null;
+        if(f.kind === 'lib'){
+          await idbPut('documents', {id:f.id, name:f.name, size:f.size, modified:f.modified, order:f.order, important:f.important, folderId:f.folderId||null, expiryDate:f.expiryDate||null, category:null, blob:f.blob});
+        } else {
+          await idbPut('fsOrder', {id: fsOrderKey(f.name), order:f.order, important:f.important, folderId:f.folderId||null, expiryDate:f.expiryDate||null, category:null});
+        }
+      }
+      await loadCategories();
+      if(state.activeCategory === category.id) state.activeCategory = null;
+      renderCategoryBar();
+      renderAll();
+      toast('Category deleted', 'success');
+    }catch(err){
+      toast('Could not delete category', 'error');
+    }
+  }
+
+  function renderCategoryBar(){
+    els.categoryBar.innerHTML = '';
+    const counts = {};
+    state.files.forEach(f => { if(f.category) counts[f.category] = (counts[f.category]||0)+1; });
+
+    const allChip = document.createElement('button');
+    allChip.className = 'folder-chip' + (state.activeCategory === null ? ' active' : '');
+    allChip.innerHTML = 'All categories <span class="count">' + state.files.length + '</span>';
+    allChip.addEventListener('click', () => { state.activeCategory = null; renderCategoryBar(); renderAll(); });
+    els.categoryBar.appendChild(allChip);
+
+    state.categories.forEach((cat, idx) => {
+      const chip = document.createElement('button');
+      const isActive = state.activeCategory === cat.id;
+      chip.className = 'folder-chip' + (isActive ? ' active' : '');
+      const dot = '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:' + categoryColor(idx) + ';margin-right:2px;"></span>';
+      chip.innerHTML = dot + escapeHtml(cat.name) + ' <span class="count">' + (counts[cat.id]||0) + '</span>';
+      chip.addEventListener('click', () => { state.activeCategory = cat.id; renderCategoryBar(); renderAll(); });
+      els.categoryBar.appendChild(chip);
+
+      if(isActive){
+        const manage = document.createElement('span');
+        manage.className = 'folder-chip-manage';
+        manage.innerHTML = `
+          <button title="Rename category" aria-label="Rename ${escapeHtml(cat.name)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+          <button title="Delete category" aria-label="Delete ${escapeHtml(cat.name)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button>
+        `;
+        manage.children[0].addEventListener('click', (e) => { e.stopPropagation(); renameCategoryPrompt(cat); });
+        manage.children[1].addEventListener('click', (e) => { e.stopPropagation(); deleteCategoryConfirm(cat); });
+        els.categoryBar.appendChild(manage);
+      }
+    });
+
+    const addChip = document.createElement('button');
+    addChip.className = 'folder-chip-add';
+    addChip.innerHTML = '+ New Category';
+    addChip.addEventListener('click', createCategory);
+    els.categoryBar.appendChild(addChip);
+  }
+
+  async function assignFolder(fileMeta, folderId){
+    fileMeta.folderId = folderId || null;
+    try{
+      if(fileMeta.kind === 'lib'){
+        await idbPut('documents', {
+          id: fileMeta.id, name: fileMeta.name, size: fileMeta.size, modified: fileMeta.modified,
+          order: fileMeta.order, important: fileMeta.important, folderId:fileMeta.folderId, expiryDate:fileMeta.expiryDate||null, category:fileMeta.category||null, blob: fileMeta.blob
+        });
+      } else {
+        await idbPut('fsOrder', {id: fsOrderKey(fileMeta.name), order: fileMeta.order, important: fileMeta.important, folderId:fileMeta.folderId, expiryDate:fileMeta.expiryDate||null, category:fileMeta.category||null});
+      }
+      renderFolderBar();
+      renderAll();
+    }catch(err){
+      toast('Could not update folder', 'error');
+    }
+  }
+
+  async function setExpiryDate(fileMeta, dateStr){
+    fileMeta.expiryDate = dateStr || null;
+    try{
+      if(fileMeta.kind === 'lib'){
+        await idbPut('documents', {
+          id: fileMeta.id, name: fileMeta.name, size: fileMeta.size, modified: fileMeta.modified,
+          order: fileMeta.order, important: fileMeta.important, folderId: fileMeta.folderId||null, expiryDate:fileMeta.expiryDate, category:fileMeta.category||null, blob: fileMeta.blob
+        });
+      } else {
+        await idbPut('fsOrder', {id: fsOrderKey(fileMeta.name), order: fileMeta.order, important: fileMeta.important, folderId: fileMeta.folderId||null, expiryDate:fileMeta.expiryDate, category:fileMeta.category||null});
+      }
+      toast(dateStr ? 'Expiry date saved' : 'Expiry date cleared', 'success');
+      renderAll();
+    }catch(err){
+      toast('Could not save expiry date', 'error');
+    }
+  }
+
+  async function setCategory(fileMeta, categoryId){
+    fileMeta.category = categoryId || null;
+    try{
+      if(fileMeta.kind === 'lib'){
+        await idbPut('documents', {
+          id: fileMeta.id, name: fileMeta.name, size: fileMeta.size, modified: fileMeta.modified,
+          order: fileMeta.order, important: fileMeta.important, folderId: fileMeta.folderId||null,
+          expiryDate: fileMeta.expiryDate||null, category: fileMeta.category, blob: fileMeta.blob
+        });
+      } else {
+        await idbPut('fsOrder', {id: fsOrderKey(fileMeta.name), order: fileMeta.order, important: fileMeta.important, folderId: fileMeta.folderId||null, expiryDate: fileMeta.expiryDate||null, category: fileMeta.category});
+      }
+      renderAll();
+    }catch(err){
+      toast('Could not update category', 'error');
+    }
+  }
+
+  function renderFolderBar(){
+    els.folderBar.innerHTML = '';
+    const counts = {};
+    state.files.forEach(f => { const k = f.folderId||'__all__'; counts[k] = (counts[k]||0)+1; });
+
+    const allChip = document.createElement('button');
+    allChip.className = 'folder-chip' + (state.activeFolder === null ? ' active' : '');
+    allChip.innerHTML = 'All <span class="count">' + state.files.length + '</span>';
+    allChip.addEventListener('click', () => { state.activeFolder = null; renderFolderBar(); renderAll(); });
+    els.folderBar.appendChild(allChip);
+
+    state.folders.forEach(folder => {
+      const chip = document.createElement('button');
+      const isActive = state.activeFolder === folder.id;
+      chip.className = 'folder-chip' + (isActive ? ' active' : '');
+      chip.innerHTML = escapeHtml(folder.name) + ' <span class="count">' + (counts[folder.id]||0) + '</span>';
+      chip.addEventListener('click', () => { state.activeFolder = folder.id; renderFolderBar(); renderAll(); });
+      els.folderBar.appendChild(chip);
+
+      if(isActive){
+        const manage = document.createElement('span');
+        manage.className = 'folder-chip-manage';
+        manage.innerHTML = `
+          <button title="Rename folder" aria-label="Rename ${escapeHtml(folder.name)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+          <button title="Delete folder" aria-label="Delete ${escapeHtml(folder.name)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button>
+        `;
+        manage.children[0].addEventListener('click', (e) => { e.stopPropagation(); renameFolderPrompt(folder); });
+        manage.children[1].addEventListener('click', (e) => { e.stopPropagation(); deleteFolderConfirm(folder); });
+        els.folderBar.appendChild(manage);
+      }
+    });
+
+    const addChip = document.createElement('button');
+    addChip.className = 'folder-chip-add';
+    addChip.innerHTML = '+ New Folder';
+    addChip.addEventListener('click', createFolder);
+    els.folderBar.appendChild(addChip);
+  }
+
+  /* ============ BULK SELECT MODE ============ */
+  function enterSelectMode(){
+    state.selectMode = true;
+    state.selectedIds = new Set();
+    document.body.classList.add('select-mode-active');
+    els.selectModeBtn.setAttribute('aria-pressed', 'true');
+    els.bulkBar.hidden = false;
+    updateBulkBar();
+    renderAll();
+  }
+
+  function exitSelectMode(){
+    state.selectMode = false;
+    state.selectedIds = new Set();
+    document.body.classList.remove('select-mode-active');
+    els.selectModeBtn.setAttribute('aria-pressed', 'false');
+    els.bulkBar.hidden = true;
+    renderAll();
+  }
+
+  function toggleSelect(id, cardEl){
+    if(state.selectedIds.has(id)) state.selectedIds.delete(id);
+    else state.selectedIds.add(id);
+    if(cardEl) cardEl.classList.toggle('selected', state.selectedIds.has(id));
+    updateBulkBar();
+  }
+
+  function updateBulkBar(){
+    const n = state.selectedIds.size;
+    els.bulkCount.textContent = n + (n===1 ? ' selected' : ' selected');
+    els.bulkMoveBtn.disabled = n === 0;
+    els.bulkStarBtn.disabled = n === 0;
+    els.bulkDeleteBtn.disabled = n === 0;
+  }
+
+  function selectAllVisible(){
+    const list = getFilteredSorted();
+    list.forEach(f => state.selectedIds.add(f.id));
+    updateBulkBar();
+    renderAll();
+  }
+
+  async function bulkMarkImportant(){
+    const ids = Array.from(state.selectedIds);
+    if(!ids.length) return;
+    try{
+      for(const id of ids){
+        const f = state.files.find(x => x.id === id);
+        if(!f || f.important) continue;
+        f.important = true;
+        if(f.kind === 'lib'){
+          await idbPut('documents', {id:f.id, name:f.name, size:f.size, modified:f.modified, order:f.order, important:true, folderId:f.folderId||null, expiryDate:f.expiryDate||null, category:f.category||null, blob:f.blob});
+        } else {
+          await idbPut('fsOrder', {id: fsOrderKey(f.name), order:f.order, important:true, folderId:f.folderId||null, expiryDate:f.expiryDate||null, category:f.category||null});
+        }
+      }
+      toast(ids.length + ' marked as Important', 'success');
+      renderAll();
+    }catch(err){
+      toast('Could not update some documents', 'error');
+    }
+  }
+
+  async function bulkShareSelected(){
+    const ids = Array.from(state.selectedIds);
+    if(!ids.length) return;
+    try{
+      const files = [];
+      for(const id of ids){
+        const f = state.files.find(x => x.id === id);
+        if(!f) continue;
+        const blob = await getBlobFor(f);
+        files.push(new File([blob], f.name, {type: blob.type || ''}));
+      }
+      if(navigator.canShare && navigator.canShare({files})){
+        await navigator.share({files, title: files.length + ' documents'});
+      } else if(navigator.share){
+        await navigator.share({title: files.length + ' documents from Docket'});
+      } else {
+        toast('Sharing multiple files isn\'t supported in this browser', 'error');
+      }
+    }catch(err){
+      if(err.name !== 'AbortError') toast('Could not share selected documents', 'error');
+    }
+  }
+
+  async function bulkDeleteSelected(){
+    const ids = Array.from(state.selectedIds);
+    if(!ids.length) return;
+    if(!confirm('Delete ' + ids.length + ' document' + (ids.length===1?'':'s') + '? This cannot be undone.')) return;
+    try{
+      for(const id of ids){
+        const f = state.files.find(x => x.id === id);
+        if(!f) continue;
+        if(f.kind === 'fs'){
+          await state.folderHandle.removeEntry(f.name).catch(()=>{});
+        } else {
+          await idbDelete('documents', f.id);
+        }
+      }
+      toast(ids.length + ' document' + (ids.length===1?'':'s') + ' deleted', 'success');
+      exitSelectMode();
+      if(state.mode === 'fs') await loadFromFolder(); else await loadFromLibrary();
+    }catch(err){
+      toast('Could not delete some documents', 'error');
+    }
+  }
+
+  async function bulkAssignFolder(folderId){
+    const ids = Array.from(state.selectedIds);
+    if(!ids.length) return;
+    try{
+      for(const id of ids){
+        const f = state.files.find(x => x.id === id);
+        if(!f) continue;
+        f.folderId = folderId || null;
+        if(f.kind === 'lib'){
+          await idbPut('documents', {id:f.id, name:f.name, size:f.size, modified:f.modified, order:f.order, important:f.important, folderId:f.folderId, expiryDate:f.expiryDate||null, category:f.category||null, blob:f.blob});
+        } else {
+          await idbPut('fsOrder', {id: fsOrderKey(f.name), order:f.order, important:f.important, folderId:f.folderId, expiryDate:f.expiryDate||null, category:f.category||null});
+        }
+      }
+      const folderName = folderId ? (state.folders.find(x=>x.id===folderId)||{}).name : 'Unfiled';
+      toast(ids.length + ' moved to ' + (folderName||'Unfiled'), 'success');
+      closeFolderPicker();
+      exitSelectMode();
+      renderFolderBar();
+      renderAll();
+    }catch(err){
+      toast('Could not move some documents', 'error');
+    }
+  }
+
+  function openFolderPicker(){
+    els.folderPickerList.innerHTML = '';
+    const noneRow = document.createElement('div');
+    noneRow.className = 'folder-pick-row';
+    noneRow.textContent = 'No folder (unfiled)';
+    noneRow.addEventListener('click', () => bulkAssignFolder(null));
+    els.folderPickerList.appendChild(noneRow);
+
+    state.folders.forEach(folder => {
+      const row = document.createElement('div');
+      row.className = 'folder-pick-row';
+      row.textContent = folder.name;
+      row.addEventListener('click', () => bulkAssignFolder(folder.id));
+      els.folderPickerList.appendChild(row);
+    });
+
+    const addRow = document.createElement('div');
+    addRow.className = 'folder-pick-row add-new';
+    addRow.textContent = '+ New Folder';
+    addRow.addEventListener('click', async () => {
+      const name = (prompt('Name this folder:')||'').trim();
+      if(!name) return;
+      const nextOrder = state.folders.reduce((m,f)=>Math.max(m,f.order||0), -1) + 1;
+      const id = 'folder_' + crypto.randomUUID();
+      await idbPut('folders', {id, name, order: nextOrder});
+      await loadFolders();
+      await bulkAssignFolder(id);
+    });
+    els.folderPickerList.appendChild(addRow);
+
+    els.folderPickerModal.classList.add('open');
+  }
+  function closeFolderPicker(){
+    els.folderPickerModal.classList.remove('open');
+  }
+
+  /* ============ RENDER ============ */
+  function formatBytes(bytes){
+    if(!bytes) return '0 KB';
+    const units = ['B','KB','MB','GB'];
+    let i = 0; let n = bytes;
+    while(n >= 1024 && i < units.length-1){ n /= 1024; i++; }
+    return n.toFixed(i===0?0:1) + ' ' + units[i];
+  }
+  function formatDate(ts){
+    if(!ts) return '—';
+    const d = new Date(ts);
+    return d.toLocaleDateString(undefined, {month:'short', day:'numeric', year:'numeric'});
+  }
+
+  function getExpiryStatus(expiryDate){
+    if(!expiryDate) return null;
+    const today = new Date(); today.setHours(0,0,0,0);
+    const exp = new Date(expiryDate + 'T00:00:00');
+    const days = Math.round((exp - today) / 86400000);
+    if(days < 0) return {cls:'expired', label:'Expired'};
+    if(days <= 30) return {cls:'soon', label: days===0 ? 'Expires today' : 'Expires in ' + days + 'd'};
+    return null;
+  }
+
+  function renderStatus(){
+    els.connectBtn.classList.remove('connected','needs-attention','static');
+    if(state.mode === 'library'){
+      els.connectBtn.classList.add('static');
+      els.connectBtn.querySelector('.name').textContent = 'In-app storage';
+      els.connectBtn.title = 'Folder linking isn\'t available in this browser — documents are saved securely inside the app.';
+    } else if(state.permission === 'granted'){
+      els.connectBtn.classList.add('connected');
+      els.connectBtn.querySelector('.name').textContent = state.folderName;
+      els.connectBtn.title = 'Connected — click to switch folder';
+    } else if(state.folderHandle){
+      els.connectBtn.classList.add('needs-attention');
+      els.connectBtn.querySelector('.name').textContent = 'Reconnect folder';
+      els.connectBtn.title = 'Click to restore access to ' + state.folderName;
+    } else {
+      els.connectBtn.querySelector('.name').textContent = 'Connect Folder';
+      els.connectBtn.title = 'Link a folder on your computer';
+    }
+  }
+
+  function getFilteredSorted(){
+    let list = state.files.slice();
+    if(state.activeFolder !== null){
+      list = list.filter(f => f.folderId === state.activeFolder);
+    }
+    if(state.activeCategory !== null){
+      list = list.filter(f => f.category === state.activeCategory);
+    }
+    if(state.filterImportant){
+      list = list.filter(f => f.important);
+    }
+    if(state.search){
+      const q = state.search.toLowerCase();
+      list = list.filter(f => f.name.toLowerCase().includes(q));
+    }
+    if(state.sortBy === 'custom'){
+      list.sort((a,b) => (a.order||0) - (b.order||0));
+      return list;
+    }
+    if(state.sortBy === 'folder'){
+      const folderName = (f) => {
+        if(!f.folderId) return '';
+        const fo = state.folders.find(x => x.id === f.folderId);
+        return fo ? fo.name.toLowerCase() : '';
+      };
+      list.sort((a,b) => {
+        const an = folderName(a), bn = folderName(b);
+        if(an < bn) return -1;
+        if(an > bn) return 1;
+        return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+      });
+      return list;
+    }
+    if(state.sortBy === 'category'){
+      const catLabel = (f) => {
+        const c = categoryInfo(f.category);
+        return c ? c.label.toLowerCase() : '';
+      };
+      list.sort((a,b) => {
+        const an = catLabel(a), bn = catLabel(b);
+        if(an < bn) return -1;
+        if(an > bn) return 1;
+        return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+      });
+      return list;
+    }
+    const [key, dir] = state.sortBy.split('-');
+    list.sort((a,b) => {
+      let av, bv;
+      if(key==='name'){ av=a.name.toLowerCase(); bv=b.name.toLowerCase(); }
+      else if(key==='size'){ av=a.size; bv=b.size; }
+      else if(key==='type'){ av=a.ext; bv=b.ext; }
+      else { av=a.modified||0; bv=b.modified||0; }
+      if(av < bv) return dir==='asc' ? -1 : 1;
+      if(av > bv) return dir==='asc' ? 1 : -1;
+      return 0;
+    });
+    return list;
+  }
+
+  function revokeThumbUrls(){
+    objectUrls.forEach(u => URL.revokeObjectURL(u));
+    objectUrls = [];
+  }
+
+  function renderAll(){
+    revokeThumbUrls();
+    renderFolderBar();
+    renderCategoryBar();
+    const list = getFilteredSorted();
+    els.fileCount.textContent = list.length + (list.length===1 ? ' document' : ' documents') +
+      (state.search && state.files.length !== list.length ? ' (of ' + state.files.length + ')' : '');
+
+    if(state.files.length === 0){
+      renderEmpty();
+      els.fileGrid.innerHTML = '';
+      return;
+    }
+    els.emptyState.hidden = true;
+
+    if(list.length === 0){
+      els.fileGrid.innerHTML = '<div style="color:var(--text-faint); font-size:13px; padding:30px 4px; font-family:var(--mono);">No documents match "' + escapeHtml(state.search) + '".</div>';
+      return;
+    }
+
+    els.fileGrid.innerHTML = '';
+    list.forEach((f) => {
+      els.fileGrid.appendChild(renderCard(f));
+    });
+  }
+
+  function renderEmpty(){
+    if(state.files.length > 0){ els.emptyState.hidden = true; return; }
+    els.emptyState.hidden = false;
+    if(state.mode === 'fs' && state.permission !== 'granted'){
+      els.emptyTitle.textContent = state.folderHandle ? 'Folder needs reconnecting' : 'Connect a folder to begin';
+      els.emptyText.textContent = state.folderHandle
+        ? 'Click "Reconnect folder" above to restore access, or add a document to pick a new one.'
+        : 'Docket saves straight to a real folder on your computer, and reads from it every time you return.';
+    } else {
+      els.emptyTitle.textContent = 'No documents yet';
+      els.emptyText.textContent = 'Bring in the documents already on your phone — pick several at once, then rename, reorder, and share them from one place.';
+    }
+  }
+
+  function renderCard(f){
+    const info = typeInfo(f.ext);
+    const card = document.createElement('div');
+    card.className = 'file-card';
+    card.tabIndex = 0;
+    card.dataset.id = f.id;
+    card.setAttribute('role','button');
+    card.setAttribute('aria-label', 'Open details for ' + f.name);
+
+    if(state.selectMode && state.selectedIds.has(f.id)) card.classList.add('selected');
+
+    const canReorder = !state.selectMode && state.sortBy === 'custom' && !state.search && state.view === 'list';
+    if(canReorder){
+      const handle = document.createElement('button');
+      handle.className = 'drag-handle';
+      handle.dataset.act = 'draghandle';
+      handle.title = 'Drag to reorder';
+      handle.setAttribute('aria-label', 'Drag to reorder ' + f.name);
+      handle.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></svg>';
+      handle.addEventListener('pointerdown', (e) => startDrag(e, card, f));
+      card.appendChild(handle);
+    }
+    if(state.selectMode){
+      const cb = document.createElement('span');
+      cb.className = 'select-checkbox';
+      cb.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>';
+      card.appendChild(cb);
+    }
+
+    const tab = document.createElement('div');
+    tab.className = 'file-tab';
+    tab.style.background = info.color;
+    tab.textContent = info.label;
+    card.appendChild(tab);
+
+    const star = document.createElement('button');
+    star.className = 'star-btn' + (f.important ? ' active' : '');
+    star.dataset.act = 'star';
+    star.title = f.important ? 'Remove from Important' : 'Mark as Important';
+    star.setAttribute('aria-label', star.title + ': ' + f.name);
+    star.innerHTML = '<svg viewBox="0 0 24 24" fill="' + (f.important?'currentColor':'none') + '" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
+    if(!state.selectMode) card.appendChild(star);
+
+    const iconRow = document.createElement('div');
+    iconRow.className = 'file-icon-row';
+    if(isImage(f.ext) && state.view === 'grid'){
+      const img = document.createElement('img');
+      getBlobFor(f).then(blob => {
+        const url = URL.createObjectURL(blob);
+        objectUrls.push(url);
+        img.src = url;
+      });
+      iconRow.appendChild(img);
+    } else if(f.ext === 'pdf' && state.view === 'grid'){
+      const g = document.createElement('span');
+      g.className = 'glyph';
+      g.textContent = info.label;
+      iconRow.appendChild(g);
+      getBlobFor(f).then(blob => getPdfThumbnail(f.id, blob)).then(dataUrl => {
+        if(!dataUrl) return; // offline or render failed — keep the generic glyph
+        const img = document.createElement('img');
+        img.src = dataUrl;
+        iconRow.innerHTML = '';
+        iconRow.appendChild(img);
+      }).catch(()=>{});
+    } else {
+      const g = document.createElement('span');
+      g.className = 'glyph';
+      g.textContent = info.label;
+      iconRow.appendChild(g);
+    }
+    card.appendChild(iconRow);
+
+    const name = document.createElement('div');
+    name.className = 'file-name';
+    name.title = f.name;
+    name.textContent = f.name;
+    card.appendChild(name);
+
+    const meta = document.createElement('div');
+    meta.className = 'file-meta';
+    meta.innerHTML = '<span>' + formatBytes(f.size) + '</span><span>·</span><span>' + formatDate(f.modified) + '</span>';
+    const catInfo = categoryInfo(f.category);
+    if(catInfo){
+      meta.innerHTML += '<span class="category-badge" style="background:' + catInfo.color + '">' + escapeHtml(catInfo.label) + '</span>';
+    }
+    const expiryInfo = getExpiryStatus(f.expiryDate);
+    if(expiryInfo){
+      meta.innerHTML += '<span class="expiry-badge ' + expiryInfo.cls + '">' + escapeHtml(expiryInfo.label) + '</span>';
+    }
+    card.appendChild(meta);
+
+    const actions = document.createElement('div');
+    actions.className = 'file-actions';
+    actions.innerHTML = `
+      <button data-act="open" title="Open" aria-label="Open ${escapeHtml(f.name)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg></button>
+      <button data-act="share" title="Share" aria-label="Share ${escapeHtml(f.name)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"/><line x1="15.4" y1="6.5" x2="8.6" y2="10.5"/></svg></button>
+      <button data-act="delete" class="danger" title="Delete" aria-label="Delete ${escapeHtml(f.name)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button>
+    `;
+    if(!state.selectMode) card.appendChild(actions);
+
+    card.addEventListener('click', (e) => {
+      if(state.selectMode){
+        e.stopPropagation();
+        toggleSelect(f.id, card);
+        return;
+      }
+      const actBtn = e.target.closest('button[data-act]');
+      if(actBtn){
+        e.stopPropagation();
+        const act = actBtn.dataset.act;
+        if(act==='open') openDocument(f);
+        else if(act==='share') shareDocument(f);
+        else if(act==='delete') deleteDocument(f);
+        else if(act==='star') toggleImportant(f);
+        else if(act==='draghandle'){ /* handled via pointerdown drag */ }
+        return;
+      }
+      openDrawer(f);
+    });
+    card.addEventListener('keydown', (e) => {
+      if(e.key==='Enter'){
+        if(state.selectMode) toggleSelect(f.id, card);
+        else openDrawer(f);
+      }
+    });
+
+    return card;
+  }
+
+  function escapeHtml(s){
+    return (s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  /* ============ DRAWER ============ */
+  async function openDrawer(f){
+    activePreviewId = f.id;
+    els.drawerName.textContent = f.name;
+    els.drawerName.hidden = false;
+    els.drawerRenameForm.hidden = true;
+    els.drawerType.textContent = typeInfo(f.ext).label;
+    els.drawerSize.textContent = formatBytes(f.size);
+    els.drawerDate.textContent = formatDate(f.modified);
+    els.drawerPreview.innerHTML = '<span class="glyph">' + typeInfo(f.ext).label + '</span>';
+    els.drawerShare.disabled = !(navigator.share);
+    els.drawer.classList.add('open');
+    els.drawer.dataset.fileId = f.id;
+
+    const ordered = state.files.slice().sort((a,b) => (a.order||0) - (b.order||0));
+    const idx = ordered.findIndex(x => x.id === f.id);
+    const reorderable = state.sortBy === 'custom' && !state.search;
+    els.drawerMoveUp.disabled = !reorderable || idx <= 0;
+    els.drawerMoveDown.disabled = !reorderable || idx === -1 || idx >= ordered.length - 1;
+    els.drawerMoveUp.title = reorderable ? 'Move up' : 'Switch to "My Order" to reorder';
+    els.drawerMoveDown.title = reorderable ? 'Move down' : 'Switch to "My Order" to reorder';
+
+    els.drawerFolderSelect.innerHTML = '<option value="">No folder</option>' +
+      state.folders.map(fo => `<option value="${fo.id}">${escapeHtml(fo.name)}</option>`).join('');
+    els.drawerFolderSelect.value = f.folderId || '';
+    els.drawerFolderSelect.onchange = (e) => assignFolder(f, e.target.value || null);
+
+    els.drawerCategorySelect.innerHTML = '<option value="">No category</option>' +
+      state.categories.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+    els.drawerCategorySelect.value = f.category || '';
+    els.drawerCategorySelect.onchange = (e) => setCategory(f, e.target.value || null);
+
+    els.drawerExpiryInput.value = f.expiryDate || '';
+    els.drawerExpiryInput.onchange = (e) => setExpiryDate(f, e.target.value || null);
+
+    if(isImage(f.ext)){
+      try{
+        const blob = await getBlobFor(f);
+        const url = URL.createObjectURL(blob);
+        objectUrls.push(url);
+        els.drawerPreview.innerHTML = '<img src="'+url+'" alt="">';
+      }catch(e){}
+    } else if(f.ext === 'pdf'){
+      getBlobFor(f).then(blob => getPdfThumbnail(f.id, blob)).then(dataUrl => {
+        if(dataUrl && els.drawer.dataset.fileId === f.id){
+          els.drawerPreview.innerHTML = '<img src="'+dataUrl+'" alt="">';
+        }
+      }).catch(()=>{});
+    }
+
+    els.drawerOpen.onclick = () => openDocument(f);
+    els.drawerShare.onclick = () => shareDocument(f);
+    els.drawerDelete.onclick = () => deleteDocument(f);
+    els.drawerMoveUp.onclick = () => moveDocument(f, 'up');
+    els.drawerMoveDown.onclick = () => moveDocument(f, 'down');
+    els.drawerStar.onclick = () => { toggleImportant(f); };
+    updateDrawerStar(f);
+
+    els.drawerRenameBtn.onclick = () => {
+      els.drawerName.hidden = true;
+      els.drawerRenameForm.hidden = false;
+      els.drawerRenameInput.value = f.name;
+      els.drawerRenameInput.focus();
+      const dot = f.name.lastIndexOf('.');
+      if(dot > 0) els.drawerRenameInput.setSelectionRange(0, dot);
+      else els.drawerRenameInput.select();
+    };
+    const cancelRename = () => {
+      els.drawerName.hidden = false;
+      els.drawerRenameForm.hidden = true;
+    };
+    els.drawerRenameCancel.onclick = cancelRename;
+    els.drawerRenameSave.onclick = async () => {
+      const ok = await renameDocument(f, els.drawerRenameInput.value);
+      if(ok){
+        closeDrawer();
+      } else {
+        cancelRename();
+      }
+    };
+    els.drawerRenameInput.onkeydown = (e) => {
+      if(e.key === 'Enter') els.drawerRenameSave.click();
+      if(e.key === 'Escape') cancelRename();
+    };
+  }
+  function closeDrawer(){
+    els.drawer.classList.remove('open');
+    activePreviewId = null;
+  }
+  function updateDrawerStar(f){
+    els.drawerStar.textContent = f.important ? '★ Remove from Important' : '☆ Mark Important';
+    els.drawerStar.classList.toggle('starred', !!f.important);
+  }
+
+  /* ============ NAME-ON-UPLOAD MODAL ============ */
+  function splitName(name){
+    const dot = name.lastIndexOf('.');
+    if(dot > 0) return {base: name.slice(0,dot), ext: name.slice(dot)};
+    return {base: name, ext: ''};
+  }
+
+  function openNameModal(files){
+    if(!files.length) return;
+    pendingFiles = files.map((file, i) => ({
+      file, id: 'p'+i, base: splitName(file.name).base, ext: splitName(file.name).ext
+    }));
+    renderNameModal();
+    els.nameModal.classList.add('open');
+  }
+
+  function isDuplicateName(base, ext){
+    const full = (base + ext).toLowerCase();
+    return state.files.some(f => f.name.toLowerCase() === full);
+  }
+
+  function renderNameModal(){
+    if(!pendingFiles.length){ closeNameModal(); return; }
+    els.nameModalList.innerHTML = '';
+    pendingFiles.forEach(p => {
+      const ext = p.ext.replace('.','').toLowerCase();
+      const info = typeInfo(ext);
+      const row = document.createElement('div');
+      row.className = 'modal-row-wrap';
+      const dupe = isDuplicateName(p.base, p.ext);
+      row.innerHTML = `
+        <div class="modal-row">
+          <span class="tag" style="background:${info.color}">${info.label}</span>
+          <input type="text" value="${escapeHtml(p.base)}" data-id="${p.id}">
+          <span class="ext">${escapeHtml(p.ext)}</span>
+          <button class="remove-row" data-id="${p.id}" title="Remove from batch" aria-label="Remove">✕</button>
+        </div>
+        <div class="dupe-warning" ${dupe?'':'hidden'}>⚠ A document with this name already exists</div>
+      `;
+      const input = row.querySelector('input');
+      const warning = row.querySelector('.dupe-warning');
+      input.addEventListener('input', (e) => {
+        p.base = e.target.value;
+        warning.hidden = !isDuplicateName(p.base, p.ext);
+      });
+      row.querySelector('.remove-row').addEventListener('click', () => {
+        pendingFiles = pendingFiles.filter(x => x.id !== p.id);
+        renderNameModal();
+      });
+      els.nameModalList.appendChild(row);
+    });
+  }
+
+  function closeNameModal(){
+    els.nameModal.classList.remove('open');
+    pendingFiles = [];
+    els.nameModalList.innerHTML = '';
+  }
+
+  async function saveNameModal(){
+    const renamed = pendingFiles.map(p => {
+      const base = p.base.trim() || splitName(p.file.name).base;
+      const finalName = base + p.ext;
+      return new File([p.file], finalName, {type: p.file.type, lastModified: p.file.lastModified});
+    });
+    closeNameModal();
+    if(renamed.length) await handleIncomingFiles(renamed);
+  }
+
+  /* ============ EVENTS ============ */
+  function bindEvents(){
+    els.connectBtn.addEventListener('click', () => {
+      if(state.mode === 'library') return;
+      if(state.permission === 'granted'){ connectFolder(); }
+      else if(state.folderHandle){ reconnectPermission(); }
+      else { connectFolder(); }
+    });
+
+    els.addBtn.addEventListener('click', () => els.fileInput.click());
+    els.emptyAddBtn.addEventListener('click', () => {
+      if(state.mode === 'fs' && state.permission !== 'granted'){
+        state.folderHandle ? reconnectPermission() : connectFolder();
+      } else {
+        els.fileInput.click();
+      }
+    });
+    els.fileInput.addEventListener('change', (e) => {
+      openNameModal(Array.from(e.target.files));
+      e.target.value = '';
+    });
+
+    els.nameModalClose.addEventListener('click', closeNameModal);
+    els.nameModalCancel.addEventListener('click', closeNameModal);
+    els.nameModalSave.addEventListener('click', saveNameModal);
+    els.nameModal.addEventListener('click', (e) => { if(e.target === els.nameModal) closeNameModal(); });
+
+    els.importantFilterBtn.addEventListener('click', () => {
+      state.filterImportant = !state.filterImportant;
+      els.importantFilterBtn.setAttribute('aria-pressed', String(state.filterImportant));
+      renderAll();
+    });
+
+    els.selectModeBtn.addEventListener('click', () => {
+      if(state.selectMode) exitSelectMode(); else enterSelectMode();
+    });
+    els.bulkCancelBtn.addEventListener('click', exitSelectMode);
+    els.bulkSelectAllBtn.addEventListener('click', selectAllVisible);
+    els.bulkStarBtn.addEventListener('click', bulkMarkImportant);
+    els.bulkDeleteBtn.addEventListener('click', bulkDeleteSelected);
+    els.bulkMoveBtn.addEventListener('click', openFolderPicker);
+    els.folderPickerClose.addEventListener('click', closeFolderPicker);
+    els.folderPickerModal.addEventListener('click', (e) => { if(e.target === els.folderPickerModal) closeFolderPicker(); });
+
+    els.settingsBtn.addEventListener('click', openSettings);
+    els.settingsClose.addEventListener('click', closeSettings);
+    els.settingsModal.addEventListener('click', (e) => { if(e.target === els.settingsModal) closeSettings(); });
+
+    els.pinToggleBtn.addEventListener('click', () => {
+      closeSettings();
+      if(state.pinEnabled) showLockScreen('verify-disable');
+      else showLockScreen('set');
+    });
+    els.pinChangeBtn.addEventListener('click', () => {
+      closeSettings();
+      showLockScreen('verify-change');
+    });
+    els.pinPad.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-k]');
+      if(!btn) return;
+      const k = btn.dataset.k;
+      if(k === 'clear'){ state.pinBuffer=''; updatePinDots(); return; }
+      if(k === 'back'){ state.pinBuffer = state.pinBuffer.slice(0,-1); updatePinDots(); return; }
+      if(state.pinBuffer.length >= 4) return;
+      state.pinBuffer += k;
+      updatePinDots();
+      if(state.pinBuffer.length === 4) handlePinComplete();
+    });
+
+    els.exportBackupBtn.addEventListener('click', exportBackup);
+    els.importBackupBtn.addEventListener('click', () => els.backupFileInput.click());
+    els.backupFileInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if(file) importBackup(file);
+      e.target.value = '';
+    });
+
+    els.bulkShareBtn.addEventListener('click', bulkShareSelected);
+
+    els.searchInput.addEventListener('input', (e) => {
+      state.search = e.target.value.trim();
+      renderAll();
+    });
+
+    els.sortSelect.addEventListener('change', (e) => {
+      state.sortBy = e.target.value;
+      renderAll();
+    });
+
+    els.viewToggleBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.view = btn.dataset.view;
+        els.viewToggleBtns.forEach(b => b.classList.toggle('active', b===btn));
+        els.fileGrid.classList.toggle('list-view', state.view === 'list');
+        renderAll();
+      });
+    });
+
+    els.drawerClose.addEventListener('click', closeDrawer);
+    window.addEventListener('pointermove', onDragMove);
+    window.addEventListener('pointerup', onDragEnd);
+    window.addEventListener('pointercancel', onDragEnd);
+    document.addEventListener('keydown', (e) => {
+      if(e.key==='Escape' && els.drawer.classList.contains('open')) closeDrawer();
+      if(e.key==='Escape' && els.nameModal.classList.contains('open')) closeNameModal();
+      if(e.key==='Escape' && els.folderPickerModal.classList.contains('open')) closeFolderPicker();
+      if(e.key==='Escape' && state.selectMode) exitSelectMode();
+    });
+  }
+
+  if('serviceWorker' in navigator){
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').then((reg) => {
+        // if a new service worker takes over (i.e. a fresh deploy was found),
+        // do a one-time reload so the new version is actually shown instead
+        // of silently staying on the old cached copy.
+        let hasReloaded = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if(hasReloaded) return;
+          hasReloaded = true;
+          window.location.reload();
+        });
+      }).catch(() => {
+        // registration can fail if opened as a local file:// page instead of
+        // being served over http(s) — the app still works fine, it just
+        // won't be installable as a PWA in that case.
+      });
+    });
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
