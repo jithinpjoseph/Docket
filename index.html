@@ -619,6 +619,12 @@
     color:var(--text); font-size:20px; font-weight:600;
   }
   .pin-pad button.ghost{background:none; border:none; font-size:12px; color:var(--text-faint);}
+  .lock-link{
+    margin-top:22px; background:none; border:none; color:var(--text-faint);
+    font-size:13px; text-decoration:underline; padding:4px;
+  }
+  .lock-link:hover{color:var(--kraft);}
+  #forgotPinBtn{margin-top:10px; color:var(--red); opacity:0.8;}
   .pin-pad button:active{background:var(--card-hover);}
 
   /* ---------- TOASTS ---------- */
@@ -851,6 +857,8 @@
         <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
         <button class="ghost" data-k="clear">Clear</button><button data-k="0">0</button><button class="ghost" data-k="back">⌫</button>
       </div>
+      <button class="lock-link" id="lockCancelBtn" hidden>Cancel</button>
+      <button class="lock-link" id="forgotPinBtn" hidden>Forgot PIN?</button>
     </div>
   </div>
 
@@ -954,12 +962,39 @@
     lockError: $('#lockError'),
     pinDots: $('#pinDots'),
     pinPad: $('#pinPad'),
+    lockCancelBtn: $('#lockCancelBtn'),
+    forgotPinBtn: $('#forgotPinBtn'),
     drawerExpiryInput: $('#drawerExpiryInput'),
     bulkShareBtn: $('#bulkShareBtn'),
     viewToggleBtns: document.querySelectorAll('.view-toggle button')
   };
 
   let activePreviewId = null;
+
+  /* ============ BACK-BUTTON-AWARE OVERLAY MANAGER ============
+     Any popup (drawer, modal, lock screen settings flows) registers itself
+     here when it opens. Pressing Android's back button then closes just
+     that popup instead of exiting the whole app. Closing via an X/Cancel
+     button also goes through here so the fake history entry stays in sync. */
+  let activeOverlayClose = null;
+
+  function openOverlay(closeFn){
+    activeOverlayClose = closeFn;
+    history.pushState({docketOverlay:true}, '');
+  }
+  function requestCloseOverlay(){
+    if(activeOverlayClose){
+      history.back(); // triggers popstate below, which actually closes it
+    }
+  }
+  window.addEventListener('popstate', () => {
+    if(activeOverlayClose){
+      const fn = activeOverlayClose;
+      activeOverlayClose = null;
+      fn();
+    }
+  });
+
   let objectUrls = [];
   let pendingFiles = [];
 
@@ -1200,11 +1235,29 @@
     els.lockError.textContent = messages[flow] || 'Enter your PIN';
     els.lockError.classList.remove('error');
     els.lockScreen.hidden = false;
+    els.lockCancelBtn.hidden = (flow === 'unlock');
+    els.forgotPinBtn.hidden = (flow !== 'unlock');
+    if(flow !== 'unlock') openOverlay(cancelPinFlow);
   }
   function hideLockScreen(){
     els.lockScreen.hidden = true;
     state.pinFlow = null;
     state.pinBuffer = '';
+  }
+  function cancelPinFlow(){
+    state.pendingNewPin = null;
+    hideLockScreen();
+  }
+  function forgotPin(){
+    if(!confirm('Reset your PIN lock? Your documents are completely safe either way — this only removes the lock screen. You can set a new PIN afterward from Settings.')) return;
+    idbPut('settings', {key:'pinEnabled', value:false}).then(async () => {
+      state.pinEnabled = false;
+      state.pinHash = null;
+      updatePinSettingsUI();
+      hideLockScreen();
+      toast('PIN lock removed', 'success');
+      await initApp();
+    }).catch(() => toast('Could not reset PIN — try again', 'error'));
   }
 
   async function handlePinComplete(){
@@ -1278,7 +1331,7 @@
     els.pinChangeBtn.hidden = !state.pinEnabled;
   }
 
-  function openSettings(){ els.settingsModal.classList.add('open'); }
+  function openSettings(){ els.settingsModal.classList.add('open'); openOverlay(closeSettings); }
   function closeSettings(){ els.settingsModal.classList.remove('open'); }
 
   /* ============ BACKUP / RESTORE ============ */
@@ -2225,6 +2278,7 @@
     els.folderPickerList.appendChild(addRow);
 
     els.folderPickerModal.classList.add('open');
+    openOverlay(closeFolderPicker);
   }
   function closeFolderPicker(){
     els.folderPickerModal.classList.remove('open');
@@ -2515,6 +2569,7 @@
 
   /* ============ DRAWER ============ */
   async function openDrawer(f){
+    const wasOpen = els.drawer.classList.contains('open');
     activePreviewId = f.id;
     els.drawerName.textContent = f.name;
     els.drawerName.hidden = false;
@@ -2547,6 +2602,7 @@
 
     els.drawerExpiryInput.value = f.expiryDate || '';
     els.drawerExpiryInput.onchange = (e) => setExpiryDate(f, e.target.value || null);
+    if(!wasOpen) openOverlay(closeDrawer);
 
     if(isImage(f.ext)){
       try{
@@ -2621,6 +2677,7 @@
     }));
     renderNameModal();
     els.nameModal.classList.add('open');
+    openOverlay(closeNameModal);
   }
 
   function isDuplicateName(base, ext){
@@ -2698,10 +2755,10 @@
       e.target.value = '';
     });
 
-    els.nameModalClose.addEventListener('click', closeNameModal);
-    els.nameModalCancel.addEventListener('click', closeNameModal);
+    els.nameModalClose.addEventListener('click', requestCloseOverlay);
+    els.nameModalCancel.addEventListener('click', requestCloseOverlay);
     els.nameModalSave.addEventListener('click', saveNameModal);
-    els.nameModal.addEventListener('click', (e) => { if(e.target === els.nameModal) closeNameModal(); });
+    els.nameModal.addEventListener('click', (e) => { if(e.target === els.nameModal) requestCloseOverlay(); });
 
     els.importantFilterBtn.addEventListener('click', () => {
       state.filterImportant = !state.filterImportant;
@@ -2717,12 +2774,12 @@
     els.bulkStarBtn.addEventListener('click', bulkMarkImportant);
     els.bulkDeleteBtn.addEventListener('click', bulkDeleteSelected);
     els.bulkMoveBtn.addEventListener('click', openFolderPicker);
-    els.folderPickerClose.addEventListener('click', closeFolderPicker);
-    els.folderPickerModal.addEventListener('click', (e) => { if(e.target === els.folderPickerModal) closeFolderPicker(); });
+    els.folderPickerClose.addEventListener('click', requestCloseOverlay);
+    els.folderPickerModal.addEventListener('click', (e) => { if(e.target === els.folderPickerModal) requestCloseOverlay(); });
 
     els.settingsBtn.addEventListener('click', openSettings);
-    els.settingsClose.addEventListener('click', closeSettings);
-    els.settingsModal.addEventListener('click', (e) => { if(e.target === els.settingsModal) closeSettings(); });
+    els.settingsClose.addEventListener('click', requestCloseOverlay);
+    els.settingsModal.addEventListener('click', (e) => { if(e.target === els.settingsModal) requestCloseOverlay(); });
 
     els.pinToggleBtn.addEventListener('click', () => {
       closeSettings();
@@ -2744,6 +2801,8 @@
       updatePinDots();
       if(state.pinBuffer.length === 4) handlePinComplete();
     });
+    els.lockCancelBtn.addEventListener('click', requestCloseOverlay);
+    els.forgotPinBtn.addEventListener('click', forgotPin);
 
     els.exportBackupBtn.addEventListener('click', exportBackup);
     els.importBackupBtn.addEventListener('click', () => els.backupFileInput.click());
@@ -2774,14 +2833,15 @@
       });
     });
 
-    els.drawerClose.addEventListener('click', closeDrawer);
+    els.drawerClose.addEventListener('click', requestCloseOverlay);
     window.addEventListener('pointermove', onDragMove);
     window.addEventListener('pointerup', onDragEnd);
     window.addEventListener('pointercancel', onDragEnd);
     document.addEventListener('keydown', (e) => {
-      if(e.key==='Escape' && els.drawer.classList.contains('open')) closeDrawer();
-      if(e.key==='Escape' && els.nameModal.classList.contains('open')) closeNameModal();
-      if(e.key==='Escape' && els.folderPickerModal.classList.contains('open')) closeFolderPicker();
+      if(e.key==='Escape' && els.drawer.classList.contains('open')) requestCloseOverlay();
+      if(e.key==='Escape' && els.nameModal.classList.contains('open')) requestCloseOverlay();
+      if(e.key==='Escape' && els.folderPickerModal.classList.contains('open')) requestCloseOverlay();
+      if(e.key==='Escape' && els.settingsModal.classList.contains('open')) requestCloseOverlay();
       if(e.key==='Escape' && state.selectMode) exitSelectMode();
     });
   }
