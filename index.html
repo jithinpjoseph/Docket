@@ -625,7 +625,76 @@
   }
   .lock-link:hover{color:var(--kraft);}
   #forgotPinBtn{margin-top:10px; color:var(--red); opacity:0.8;}
+
+  #recoveryModal{z-index:210;} /* above the lock screen (200), since Forgot PIN opens this while locked */
+  .recovery-question{font-size:16px; font-weight:700; color:var(--text); margin:2px 0 14px;}
+  #recoveryAnswerInput{
+    width:100%; background:var(--bg); border:1px solid var(--border); border-radius:8px;
+    padding:11px 12px; color:var(--text); font-size:14px;
+  }
+  #recoveryAnswerInput:focus-visible{outline:2px solid var(--kraft); outline-offset:0;}
+  #textPromptInput{
+    width:100%; background:var(--bg); border:1px solid var(--border); border-radius:8px;
+    padding:11px 12px; color:var(--text); font-size:14px;
+  }
+  #textPromptInput:focus-visible{outline:2px solid var(--kraft); outline-offset:0;}
   .pin-pad button:active{background:var(--card-hover);}
+
+  /* ---------- PASSWORD VAULT ---------- */
+  #passwordsSection{ padding:22px 24px 60px; }
+  .vault-gate{
+    display:flex; flex-direction:column; align-items:center; text-align:center;
+    max-width:320px; margin:60px auto; gap:0;
+  }
+  .vault-gate .tab-icon{
+    width:56px; height:56px; border-radius:10px 10px 3px 3px;
+    background:var(--card); border:1px solid var(--border);
+    display:flex; align-items:center; justify-content:center; font-size:24px;
+    margin-bottom:18px;
+  }
+  .vault-gate h2{font-size:16px; margin:0 0 6px; color:var(--text); font-weight:600;}
+  .vault-gate p{font-size:13.5px; color:var(--text-dim); line-height:1.5; margin:0 0 18px;}
+  .vault-gate input{
+    width:100%; background:var(--bg); border:1px solid var(--border); border-radius:8px;
+    padding:11px 12px; color:var(--text); font-size:14px; margin-bottom:10px;
+  }
+  .vault-gate input:focus-visible{outline:2px solid var(--kraft); outline-offset:0;}
+  .vault-gate .btn-primary{width:100%; justify-content:center; margin-top:4px;}
+  .vault-warning{
+    margin-top:16px; font-size:11.5px; color:var(--red); background:rgba(210,102,90,0.1);
+    border:1px solid rgba(210,102,90,0.3); border-radius:8px; padding:10px 12px; line-height:1.5;
+  }
+
+  .pw-row{
+    display:flex; align-items:center; gap:12px; background:var(--card); border:1px solid var(--border);
+    border-radius:8px; padding:12px 14px; margin-bottom:10px; cursor:pointer;
+  }
+  .pw-row:hover{background:var(--card-hover);}
+  .pw-row-main{flex:1; min-width:0;}
+  .pw-row-site{font-size:14px; font-weight:600; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .pw-row-user{font-size:12px; color:var(--text-faint); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .pw-row-actions{display:flex; gap:6px; flex:none;}
+  .pw-row-actions button{
+    background:var(--bg); border:1px solid var(--border); color:var(--text-dim);
+    width:32px; height:32px; border-radius:6px; display:flex; align-items:center; justify-content:center;
+  }
+  .pw-row-actions button:hover{color:var(--kraft); border-color:var(--kraft-dim);}
+
+  .pw-field-label{display:block; font-size:11.5px; color:var(--text-faint); margin:14px 0 5px; font-weight:600; text-transform:uppercase; letter-spacing:0.03em;}
+  .pw-field-label:first-child{margin-top:0;}
+  #passwordEntryModal input[type="text"], #passwordEntryModal input[type="password"], #passwordEntryModal textarea{
+    width:100%; background:var(--bg); border:1px solid var(--border); border-radius:8px;
+    padding:10px 12px; color:var(--text); font-size:13.5px; font-family:var(--sans); resize:vertical;
+  }
+  #passwordEntryModal input:focus-visible, #passwordEntryModal textarea:focus-visible{outline:2px solid var(--kraft); outline-offset:0;}
+  .pw-password-row{display:flex; gap:6px;}
+  .pw-password-row input{flex:1; min-width:0;}
+  .pw-password-row button{
+    flex:none; width:38px; background:var(--bg); border:1px solid var(--border); border-radius:8px; font-size:15px;
+  }
+  .pw-password-row button:hover{border-color:var(--kraft);}
+  .modal-footer button.danger{color:var(--red);}
+  .modal-footer button.danger:hover{border-color:var(--red);}
 
   /* ---------- TOASTS ---------- */
   .toast-container{
@@ -678,6 +747,9 @@
       <input id="searchInput" type="text" placeholder="Search documents…" autocomplete="off">
     </div>
     <div class="topbar-actions">
+      <button id="passwordsNavBtn" class="btn-status" title="Passwords" aria-label="Passwords">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      </button>
       <button id="settingsBtn" class="btn-status" title="Settings" aria-label="Settings">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
       </button>
@@ -738,6 +810,38 @@
     </div>
     <div class="grid list-view" id="fileGrid"></div>
   </main>
+
+  <section id="passwordsSection" hidden>
+    <div id="vaultGate" class="vault-gate">
+      <div class="tab-icon">🔒</div>
+      <h2 id="vaultGateTitle">Password Vault</h2>
+      <p id="vaultGateText">Set a master password to create your encrypted vault.</p>
+      <input type="password" id="vaultPasswordInput" placeholder="Master password" autocomplete="off">
+      <input type="password" id="vaultPasswordConfirmInput" placeholder="Confirm master password" autocomplete="off" hidden>
+      <button class="btn-primary" id="vaultUnlockBtn">Create Vault</button>
+      <button class="lock-link" id="vaultForgotBtn" hidden>Forgot master password?</button>
+      <p class="vault-warning" id="vaultWarning" hidden>There is no way to recover a forgotten master password — it's the actual encryption key. If you lose it, your saved passwords cannot be decrypted, by design. Write it down somewhere safe.</p>
+    </div>
+
+    <div id="vaultUnlockedArea" hidden>
+      <div class="toolbar">
+        <div class="search-wrap" style="flex:1 1 auto;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input id="passwordSearchInput" type="text" placeholder="Search passwords…" autocomplete="off">
+        </div>
+        <div class="toolbar-right">
+          <button class="btn-status" id="lockVaultBtn" title="Lock vault">🔒 Lock</button>
+          <button class="btn-primary" id="addPasswordBtn">+ Add Password</button>
+        </div>
+      </div>
+      <div id="passwordEmptyState" class="vault-gate" hidden>
+        <div class="tab-icon">🔑</div>
+        <h2>No passwords saved yet</h2>
+        <p>Tap "+ Add Password" to save your first one.</p>
+      </div>
+      <div id="passwordList"></div>
+    </div>
+  </section>
 
   <aside class="drawer" id="previewDrawer">
     <div class="drawer-header">
@@ -821,6 +925,68 @@
     </div>
   </div>
 
+  <div class="modal-overlay" id="passwordEntryModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="passwordEntryTitle">Add Password</h3>
+        <button class="drawer-close" id="passwordEntryClose" aria-label="Cancel">✕</button>
+      </div>
+      <div class="modal-body">
+        <label class="pw-field-label">Site or App</label>
+        <input type="text" id="pwSiteInput" placeholder="e.g. Gmail, Netflix">
+        <label class="pw-field-label">Username / Email</label>
+        <input type="text" id="pwUsernameInput" placeholder="Username or email" autocomplete="off">
+        <label class="pw-field-label">Password</label>
+        <div class="pw-password-row">
+          <input type="password" id="pwPasswordInput" placeholder="Password" autocomplete="off">
+          <button type="button" id="pwToggleVisibility" title="Show/hide">👁</button>
+          <button type="button" id="pwGenerateBtn" title="Generate a strong password">🎲</button>
+        </div>
+        <label class="pw-field-label">Notes (optional)</label>
+        <textarea id="pwNotesInput" rows="2" placeholder="Any extra notes"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button class="danger" id="pwDeleteBtn" hidden>Delete</button>
+        <button id="passwordEntryCancel">Cancel</button>
+        <button class="primary" id="passwordEntrySave">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="textPromptModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="textPromptTitle">Name</h3>
+        <button class="drawer-close" id="textPromptClose" aria-label="Cancel">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="text" id="textPromptInput" placeholder="">
+      </div>
+      <div class="modal-footer">
+        <button id="textPromptCancel">Cancel</button>
+        <button class="primary" id="textPromptSave">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="recoveryModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="recoveryModalTitle">Recovery Question</h3>
+        <button class="drawer-close" id="recoveryModalClose" aria-label="Cancel">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="settings-hint" id="recoveryModalHint">Set an answer — you'll need it if you ever forget your PIN.</p>
+        <div class="recovery-question">Who are you?</div>
+        <input type="text" id="recoveryAnswerInput" placeholder="Your answer" autocomplete="off">
+      </div>
+      <div class="modal-footer">
+        <button id="recoveryModalCancel">Cancel</button>
+        <button class="primary" id="recoveryModalSave">Save</button>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-overlay" id="settingsModal">
     <div class="modal-card">
       <div class="modal-header">
@@ -830,9 +996,10 @@
       <div class="modal-body">
         <div class="settings-section">
           <h4>Security</h4>
-          <p class="settings-hint">A PIN keeps Docket private if someone else picks up your phone. It's a light deterrent, not encryption.</p>
+          <p class="settings-hint">A PIN keeps Docket private if someone else picks up your phone. It's a light deterrent, not encryption. You'll be asked to set a recovery answer too, so forgetting your PIN doesn't lock you out permanently — and so no one else can bypass it with a simple "forgot PIN" tap.</p>
           <button class="settings-btn" id="pinToggleBtn">Enable PIN lock</button>
           <button class="settings-btn" id="pinChangeBtn" hidden>Change PIN</button>
+          <button class="settings-btn" id="recoveryChangeBtn" hidden>Update Recovery Answer</button>
         </div>
         <div class="settings-section">
           <h4>Backup</h4>
@@ -889,9 +1056,17 @@
     selectedIds: new Set(),
     pinEnabled: false,
     pinHash: null,
+    recoveryHash: null,
     pinBuffer: '',
     pinFlow: null,
-    pendingNewPin: null
+    pendingNewPin: null,
+    section: 'documents',
+    vaultSetup: false,
+    vaultUnlocked: false,
+    vaultKey: null,
+    passwords: [],
+    passwordSearch: '',
+    editingPasswordId: null
   };
 
   const $ = (sel) => document.querySelector(sel);
@@ -955,6 +1130,7 @@
     settingsClose: $('#settingsClose'),
     pinToggleBtn: $('#pinToggleBtn'),
     pinChangeBtn: $('#pinChangeBtn'),
+    recoveryChangeBtn: $('#recoveryChangeBtn'),
     exportBackupBtn: $('#exportBackupBtn'),
     importBackupBtn: $('#importBackupBtn'),
     backupFileInput: $('#backupFileInput'),
@@ -964,6 +1140,47 @@
     pinPad: $('#pinPad'),
     lockCancelBtn: $('#lockCancelBtn'),
     forgotPinBtn: $('#forgotPinBtn'),
+    recoveryModal: $('#recoveryModal'),
+    recoveryModalTitle: $('#recoveryModalTitle'),
+    recoveryModalHint: $('#recoveryModalHint'),
+    recoveryAnswerInput: $('#recoveryAnswerInput'),
+    recoveryModalClose: $('#recoveryModalClose'),
+    recoveryModalCancel: $('#recoveryModalCancel'),
+    recoveryModalSave: $('#recoveryModalSave'),
+    textPromptModal: $('#textPromptModal'),
+    textPromptTitle: $('#textPromptTitle'),
+    textPromptInput: $('#textPromptInput'),
+    textPromptClose: $('#textPromptClose'),
+    textPromptCancel: $('#textPromptCancel'),
+    textPromptSave: $('#textPromptSave'),
+    passwordsNavBtn: $('#passwordsNavBtn'),
+    passwordsSection: $('#passwordsSection'),
+    vaultGate: $('#vaultGate'),
+    vaultGateTitle: $('#vaultGateTitle'),
+    vaultGateText: $('#vaultGateText'),
+    vaultPasswordInput: $('#vaultPasswordInput'),
+    vaultPasswordConfirmInput: $('#vaultPasswordConfirmInput'),
+    vaultUnlockBtn: $('#vaultUnlockBtn'),
+    vaultForgotBtn: $('#vaultForgotBtn'),
+    vaultWarning: $('#vaultWarning'),
+    vaultUnlockedArea: $('#vaultUnlockedArea'),
+    passwordSearchInput: $('#passwordSearchInput'),
+    addPasswordBtn: $('#addPasswordBtn'),
+    lockVaultBtn: $('#lockVaultBtn'),
+    passwordEmptyState: $('#passwordEmptyState'),
+    passwordList: $('#passwordList'),
+    passwordEntryModal: $('#passwordEntryModal'),
+    passwordEntryTitle: $('#passwordEntryTitle'),
+    passwordEntryClose: $('#passwordEntryClose'),
+    pwSiteInput: $('#pwSiteInput'),
+    pwUsernameInput: $('#pwUsernameInput'),
+    pwPasswordInput: $('#pwPasswordInput'),
+    pwToggleVisibility: $('#pwToggleVisibility'),
+    pwGenerateBtn: $('#pwGenerateBtn'),
+    pwNotesInput: $('#pwNotesInput'),
+    pwDeleteBtn: $('#pwDeleteBtn'),
+    passwordEntryCancel: $('#passwordEntryCancel'),
+    passwordEntrySave: $('#passwordEntrySave'),
     drawerExpiryInput: $('#drawerExpiryInput'),
     bulkShareBtn: $('#bulkShareBtn'),
     viewToggleBtns: document.querySelectorAll('.view-toggle button')
@@ -1085,7 +1302,7 @@
   function openDB(){
     if(dbPromise) return dbPromise;
     dbPromise = new Promise((resolve, reject) => {
-      const req = indexedDB.open('docket-db', 4);
+      const req = indexedDB.open('docket-db', 5);
       req.onupgradeneeded = (e) => {
         const db = e.target.result;
         if(!db.objectStoreNames.contains('settings')) db.createObjectStore('settings', {keyPath:'key'});
@@ -1093,6 +1310,7 @@
         if(!db.objectStoreNames.contains('fsOrder')) db.createObjectStore('fsOrder', {keyPath:'id'});
         if(!db.objectStoreNames.contains('folders')) db.createObjectStore('folders', {keyPath:'id'});
         if(!db.objectStoreNames.contains('categories')) db.createObjectStore('categories', {keyPath:'id'});
+        if(!db.objectStoreNames.contains('passwords')) db.createObjectStore('passwords', {keyPath:'id'});
       };
       req.onblocked = () => {
         toast('Please close any other open Docket tabs, then reload this page', 'error');
@@ -1161,8 +1379,10 @@
     }, 4000);
     const pinHashSetting = await idbGet('settings', 'pinHash').catch(()=>null);
     const pinEnabledSetting = await idbGet('settings', 'pinEnabled').catch(()=>null);
+    const recoveryHashSetting = await idbGet('settings', 'recoveryHash').catch(()=>null);
     clearTimeout(watchdog);
     state.pinHash = pinHashSetting ? pinHashSetting.value : null;
+    state.recoveryHash = recoveryHashSetting ? recoveryHashSetting.value : null;
     state.pinEnabled = !!(pinEnabledSetting && pinEnabledSetting.value && state.pinHash);
     updatePinSettingsUI();
     if(state.pinEnabled){
@@ -1175,6 +1395,7 @@
   async function initApp(){
     await loadFolders();
     await loadCategories();
+    await loadVaultMeta();
     const capable = ('showDirectoryPicker' in window) && window.isSecureContext;
     if(capable){
       const savedHandle = await idbGet('settings', 'folderHandle').catch(()=>null);
@@ -1202,6 +1423,291 @@
       await loadFromLibrary();
     }
     renderStatus();
+  }
+
+  /* ============ PASSWORD VAULT (real AES-GCM encryption, own master password) ============ */
+  function bufToBase64(buf){
+    return btoa(String.fromCharCode(...new Uint8Array(buf)));
+  }
+  function base64ToBuf(b64){
+    const bin = atob(b64);
+    const arr = new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++) arr[i] = bin.charCodeAt(i);
+    return arr.buffer;
+  }
+
+  async function deriveVaultKey(password, saltBuf){
+    const keyMaterial = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey(
+      {name:'PBKDF2', salt: saltBuf, iterations: 150000, hash:'SHA-256'},
+      keyMaterial,
+      {name:'AES-GCM', length:256},
+      false,
+      ['encrypt','decrypt']
+    );
+  }
+
+  async function vaultEncrypt(key, obj){
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const data = new TextEncoder().encode(JSON.stringify(obj));
+    const cipher = await crypto.subtle.encrypt({name:'AES-GCM', iv}, key, data);
+    return {iv: bufToBase64(iv), data: bufToBase64(cipher)};
+  }
+  async function vaultDecrypt(key, ivB64, dataB64){
+    const iv = new Uint8Array(base64ToBuf(ivB64));
+    const cipher = base64ToBuf(dataB64);
+    const plain = await crypto.subtle.decrypt({name:'AES-GCM', iv}, key, cipher);
+    return JSON.parse(new TextDecoder().decode(plain));
+  }
+
+  async function loadVaultMeta(){
+    const salt = await idbGet('settings', 'vaultSalt').catch(()=>null);
+    state.vaultSetup = !!(salt && salt.value);
+  }
+
+  async function setupVault(password){
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const key = await deriveVaultKey(password, salt);
+    const verifier = await vaultEncrypt(key, {check:'docket-vault-ok'});
+    await idbPut('settings', {key:'vaultSalt', value: bufToBase64(salt)});
+    await idbPut('settings', {key:'vaultVerifier', value: verifier});
+    state.vaultSetup = true;
+    state.vaultUnlocked = true;
+    state.vaultKey = key;
+  }
+
+  async function unlockVault(password){
+    const saltSetting = await idbGet('settings', 'vaultSalt').catch(()=>null);
+    const verifierSetting = await idbGet('settings', 'vaultVerifier').catch(()=>null);
+    if(!saltSetting || !verifierSetting) return false;
+    const salt = new Uint8Array(base64ToBuf(saltSetting.value));
+    const key = await deriveVaultKey(password, salt);
+    try{
+      const check = await vaultDecrypt(key, verifierSetting.value.iv, verifierSetting.value.data);
+      if(check && check.check === 'docket-vault-ok'){
+        state.vaultKey = key;
+        state.vaultUnlocked = true;
+        return true;
+      }
+      return false;
+    }catch(err){
+      return false; // wrong password — AES-GCM auth tag fails to verify
+    }
+  }
+
+  function lockVault(){
+    state.vaultKey = null;
+    state.vaultUnlocked = false;
+    state.passwords = [];
+    renderVaultGate();
+  }
+
+  async function loadPasswordEntries(){
+    if(!state.vaultKey) return;
+    const records = await idbGetAll('passwords').catch(()=>[]);
+    const entries = [];
+    for(const rec of records){
+      try{
+        const decrypted = await vaultDecrypt(state.vaultKey, rec.iv, rec.data);
+        entries.push({id: rec.id, site: rec.site, order: rec.order||0, modified: rec.modified||0, ...decrypted});
+      }catch(err){
+        // shouldn't happen if the key is correct — skip a corrupted entry rather than crash the whole list
+      }
+    }
+    entries.sort((a,b) => (a.order||0) - (b.order||0));
+    state.passwords = entries;
+    renderPasswordList();
+  }
+
+  async function savePasswordEntryToVault(entry){
+    if(!state.vaultKey) return;
+    const id = entry.id || ('pw_' + crypto.randomUUID());
+    const nextOrder = entry.order !== undefined ? entry.order : (state.passwords.reduce((m,p)=>Math.max(m,p.order||0), -1) + 1);
+    const payload = {username: entry.username||'', password: entry.password||'', notes: entry.notes||''};
+    const enc = await vaultEncrypt(state.vaultKey, payload);
+    await idbPut('passwords', {id, site: entry.site||'Untitled', order: nextOrder, modified: Date.now(), iv: enc.iv, data: enc.data});
+    await loadPasswordEntries();
+  }
+
+  async function deletePasswordEntryFromVault(id){
+    if(!confirm('Delete this saved password? This cannot be undone.')) return;
+    await idbDelete('passwords', id);
+    await loadPasswordEntries();
+    closeRequestPasswordEntryModal();
+  }
+
+  function generateStrongPassword(){
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*()-_=+';
+    const bytes = crypto.getRandomValues(new Uint8Array(18));
+    return Array.from(bytes).map(b => chars[b % chars.length]).join('');
+  }
+
+  /* ---- section switching (Documents vs Passwords) ---- */
+  function switchSection(name){
+    state.section = name;
+    const inPasswords = name === 'passwords';
+    els.passwordsSection.hidden = !inPasswords;
+    document.querySelector('main').hidden = inPasswords;
+    els.folderBar.hidden = inPasswords;
+    els.categoryBar.hidden = inPasswords;
+    document.querySelector('.toolbar').hidden = inPasswords;
+    els.searchInput.parentElement.hidden = inPasswords;
+    els.addBtn.hidden = inPasswords;
+    els.connectBtn.hidden = inPasswords;
+    els.passwordsNavBtn.classList.toggle('connected', inPasswords);
+    if(inPasswords) renderVaultGate();
+  }
+
+  function renderVaultGate(){
+    if(state.vaultUnlocked){
+      els.vaultGate.hidden = true;
+      els.vaultUnlockedArea.hidden = false;
+      loadPasswordEntries();
+      return;
+    }
+    els.vaultUnlockedArea.hidden = true;
+    els.vaultGate.hidden = false;
+    els.vaultPasswordInput.value = '';
+    els.vaultPasswordConfirmInput.value = '';
+    if(state.vaultSetup){
+      els.vaultGateTitle.textContent = 'Enter Master Password';
+      els.vaultGateText.textContent = 'Your saved passwords are encrypted — enter your master password to view them.';
+      els.vaultPasswordConfirmInput.hidden = true;
+      els.vaultUnlockBtn.textContent = 'Unlock';
+      els.vaultForgotBtn.hidden = false;
+      els.vaultWarning.hidden = true;
+    } else {
+      els.vaultGateTitle.textContent = 'Create Your Vault';
+      els.vaultGateText.textContent = 'Set a master password to encrypt your saved passwords. This is separate from your app PIN.';
+      els.vaultPasswordConfirmInput.hidden = false;
+      els.vaultUnlockBtn.textContent = 'Create Vault';
+      els.vaultForgotBtn.hidden = true;
+      els.vaultWarning.hidden = false;
+    }
+  }
+
+  async function handleVaultGateSubmit(){
+    const pw = els.vaultPasswordInput.value;
+    if(state.vaultSetup){
+      if(!pw){ toast('Enter your master password', 'error'); return; }
+      const ok = await unlockVault(pw);
+      if(ok){ renderVaultGate(); }
+      else{ toast('Incorrect master password', 'error'); }
+    } else {
+      const confirmPw = els.vaultPasswordConfirmInput.value;
+      if(!pw || pw.length < 6){ toast('Use at least 6 characters', 'error'); return; }
+      if(pw !== confirmPw){ toast('Passwords don\'t match', 'error'); return; }
+      await setupVault(pw);
+      toast('Vault created', 'success');
+      renderVaultGate();
+    }
+  }
+
+  function getFilteredPasswords(){
+    let list = state.passwords.slice();
+    if(state.passwordSearch){
+      const q = state.passwordSearch.toLowerCase();
+      list = list.filter(p => p.site.toLowerCase().includes(q) || (p.username||'').toLowerCase().includes(q));
+    }
+    return list;
+  }
+
+  async function copyToClipboard(text, label){
+    try{
+      await navigator.clipboard.writeText(text);
+      toast(label + ' copied', 'success');
+    }catch(err){
+      toast('Could not copy — your browser may not allow clipboard access here', 'error');
+    }
+  }
+
+  function renderPasswordList(){
+    const list = getFilteredPasswords();
+    els.passwordEmptyState.hidden = state.passwords.length > 0;
+    els.passwordList.innerHTML = '';
+    if(state.passwords.length === 0) return;
+    if(list.length === 0){
+      els.passwordList.innerHTML = '<div style="color:var(--text-faint); font-size:13px; padding:20px 4px; font-family:var(--mono);">No matches for "' + escapeHtml(state.passwordSearch) + '".</div>';
+      return;
+    }
+    list.forEach(p => {
+      const row = document.createElement('div');
+      row.className = 'pw-row';
+      row.innerHTML = `
+        <div class="pw-row-main">
+          <div class="pw-row-site">${escapeHtml(p.site)}</div>
+          <div class="pw-row-user">${escapeHtml(p.username||'(no username)')}</div>
+        </div>
+        <div class="pw-row-actions">
+          <button data-act="copy-user" title="Copy username" aria-label="Copy username"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
+          <button data-act="copy-pass" title="Copy password" aria-label="Copy password"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></button>
+        </div>
+      `;
+      row.addEventListener('click', (e) => {
+        const actBtn = e.target.closest('button[data-act]');
+        if(actBtn){
+          e.stopPropagation();
+          if(actBtn.dataset.act === 'copy-user') copyToClipboard(p.username||'', 'Username');
+          else if(actBtn.dataset.act === 'copy-pass') copyToClipboard(p.password||'', 'Password');
+          return;
+        }
+        openPasswordEntryModal(p);
+      });
+      els.passwordList.appendChild(row);
+    });
+  }
+
+  function openPasswordEntryModal(entry){
+    state.editingPasswordId = entry ? entry.id : null;
+    els.passwordEntryTitle.textContent = entry ? 'Edit Password' : 'Add Password';
+    els.pwSiteInput.value = entry ? entry.site : '';
+    els.pwUsernameInput.value = entry ? entry.username : '';
+    els.pwPasswordInput.value = entry ? entry.password : '';
+    els.pwPasswordInput.type = 'password';
+    els.pwNotesInput.value = entry ? entry.notes : '';
+    els.pwDeleteBtn.hidden = !entry;
+    els.passwordEntryModal.classList.add('open');
+    openOverlay(closeRequestPasswordEntryModal);
+    setTimeout(() => els.pwSiteInput.focus(), 60);
+  }
+  function closeRequestPasswordEntryModal(){
+    els.passwordEntryModal.classList.remove('open');
+    state.editingPasswordId = null;
+  }
+
+  async function savePasswordEntryFromModal(){
+    const site = els.pwSiteInput.value.trim();
+    if(!site){ toast('Enter a site or app name', 'error'); return; }
+    const existing = state.editingPasswordId ? state.passwords.find(p => p.id === state.editingPasswordId) : null;
+    await savePasswordEntryToVault({
+      id: state.editingPasswordId,
+      site,
+      username: els.pwUsernameInput.value.trim(),
+      password: els.pwPasswordInput.value,
+      notes: els.pwNotesInput.value.trim(),
+      order: existing ? existing.order : undefined
+    });
+    toast('Password saved', 'success');
+    closeRequestPasswordEntryModal();
+  }
+
+  async function forgotVaultPassword(){
+    const sure = confirm('There is no way to recover a forgotten master password — it IS the encryption key, by design. The only option is to erase the vault and start fresh, permanently losing every password saved in it.\n\nErase the vault and start over?');
+    if(!sure) return;
+    try{
+      const records = await idbGetAll('passwords').catch(()=>[]);
+      for(const rec of records) await idbDelete('passwords', rec.id);
+      await idbDelete('settings', 'vaultSalt');
+      await idbDelete('settings', 'vaultVerifier');
+      state.vaultSetup = false;
+      state.vaultUnlocked = false;
+      state.vaultKey = null;
+      state.passwords = [];
+      renderVaultGate();
+      toast('Vault erased — you can set a new master password now', 'success');
+    }catch(err){
+      toast('Could not erase the vault — try again', 'error');
+    }
   }
 
   /* ============ PIN LOCK ============ */
@@ -1248,16 +1754,88 @@
     state.pendingNewPin = null;
     hideLockScreen();
   }
-  function forgotPin(){
-    if(!confirm('Reset your PIN lock? Your documents are completely safe either way — this only removes the lock screen. You can set a new PIN afterward from Settings.')) return;
-    idbPut('settings', {key:'pinEnabled', value:false}).then(async () => {
+  function normalizeAnswer(s){ return (s||'').trim().toLowerCase(); }
+
+  let textPromptResolve = null;
+  function openTextPrompt(title, initialValue, placeholder){
+    return new Promise((resolve) => {
+      textPromptResolve = resolve;
+      els.textPromptTitle.textContent = title;
+      els.textPromptInput.value = initialValue || '';
+      els.textPromptInput.placeholder = placeholder || '';
+      els.textPromptModal.classList.add('open');
+      openOverlay(closeTextPrompt);
+      setTimeout(() => { els.textPromptInput.focus(); els.textPromptInput.select(); }, 60);
+    });
+  }
+  function closeTextPrompt(resolveWith){
+    els.textPromptModal.classList.remove('open');
+    if(textPromptResolve){
+      const r = textPromptResolve;
+      textPromptResolve = null;
+      r(resolveWith !== undefined ? resolveWith : null);
+    }
+  }
+
+  let recoveryModalResolve = null;
+  function openRecoveryModal(mode){
+    return new Promise((resolve) => {
+      recoveryModalResolve = resolve;
+      els.recoveryAnswerInput.value = '';
+      els.recoveryModalTitle.textContent = mode === 'verify' ? 'Answer Your Recovery Question' : 'Set Recovery Question';
+      els.recoveryModalHint.textContent = mode === 'verify'
+        ? 'Enter the answer you set earlier to remove the PIN lock.'
+        : 'Set an answer — you\'ll need it if you ever forget your PIN.';
+      els.recoveryModalSave.textContent = mode === 'verify' ? 'Verify' : 'Save';
+      els.recoveryModal.classList.add('open');
+      openOverlay(closeRecoveryModal);
+      setTimeout(() => els.recoveryAnswerInput.focus(), 60);
+    });
+  }
+  function closeRecoveryModal(resolveWith){
+    els.recoveryModal.classList.remove('open');
+    if(recoveryModalResolve){
+      const r = recoveryModalResolve;
+      recoveryModalResolve = null;
+      r(resolveWith !== undefined ? resolveWith : null);
+    }
+  }
+
+  async function promptForRecoveryAnswer(){
+    const answer = await openRecoveryModal('set');
+    if(!answer){
+      toast('No recovery answer set — if you forget your PIN later, you\'ll need to clear the app\'s data (which also erases your documents) to get back in', 'error');
+      return;
+    }
+    const h = await sha256Hex(normalizeAnswer(answer));
+    await idbPut('settings', {key:'recoveryHash', value:h});
+    state.recoveryHash = h;
+    toast('Recovery answer saved', 'success');
+  }
+
+  async function forgotPin(){
+    if(!state.recoveryHash){
+      toast('No recovery answer was set for this PIN — clear the app\'s site data in Chrome settings to reset (this also erases your documents, so use Export Backup afterward if you can)', 'error');
+      return;
+    }
+    const answer = await openRecoveryModal('verify');
+    if(!answer) return;
+    const h = await sha256Hex(normalizeAnswer(answer));
+    if(h !== state.recoveryHash){
+      toast('That recovery answer doesn\'t match', 'error');
+      return;
+    }
+    try{
+      await idbPut('settings', {key:'pinEnabled', value:false});
       state.pinEnabled = false;
       state.pinHash = null;
       updatePinSettingsUI();
       hideLockScreen();
-      toast('PIN lock removed', 'success');
+      toast('PIN lock removed — set a new one from Settings whenever you like', 'success');
       await initApp();
-    }).catch(() => toast('Could not reset PIN — try again', 'error'));
+    }catch(err){
+      toast('Could not reset PIN — try again', 'error');
+    }
   }
 
   async function handlePinComplete(){
@@ -1282,6 +1860,7 @@
         updatePinSettingsUI();
         hideLockScreen();
         toast('PIN lock enabled', 'success');
+        await promptForRecoveryAnswer();
       } else {
         toast('PINs didn\'t match — try again', 'error');
         showLockScreen('set');
@@ -1329,6 +1908,7 @@
   function updatePinSettingsUI(){
     els.pinToggleBtn.textContent = state.pinEnabled ? 'Disable PIN lock' : 'Enable PIN lock';
     els.pinChangeBtn.hidden = !state.pinEnabled;
+    els.recoveryChangeBtn.hidden = !state.pinEnabled;
   }
 
   function openSettings(){ els.settingsModal.classList.add('open'); openOverlay(closeSettings); }
@@ -1870,7 +2450,7 @@
   }
 
   async function createFolder(){
-    const name = (prompt('Name this folder:')||'').trim();
+    const name = (await openTextPrompt('Name this folder', '', 'Folder name'))?.trim();
     if(!name) return;
     const nextOrder = state.folders.reduce((m,f)=>Math.max(m,f.order||0), -1) + 1;
     const id = 'folder_' + crypto.randomUUID();
@@ -1887,7 +2467,7 @@
   }
 
   async function renameFolderPrompt(folder){
-    const name = (prompt('Rename folder:', folder.name)||'').trim();
+    const name = (await openTextPrompt('Rename folder', folder.name, ''))?.trim();
     if(!name || name === folder.name) return;
     try{
       await idbPut('folders', {id: folder.id, name, order: folder.order});
@@ -1929,7 +2509,7 @@
   }
 
   async function createCategory(){
-    const name = (prompt('Name this category:')||'').trim();
+    const name = (await openTextPrompt('Name this category', '', 'Category name'))?.trim();
     if(!name) return;
     const nextOrder = state.categories.reduce((m,c)=>Math.max(m,c.order||0), -1) + 1;
     const id = 'category_' + crypto.randomUUID();
@@ -1946,7 +2526,7 @@
   }
 
   async function renameCategoryPrompt(category){
-    const name = (prompt('Rename category:', category.name)||'').trim();
+    const name = (await openTextPrompt('Rename category', category.name, ''))?.trim();
     if(!name || name === category.name) return;
     try{
       await idbPut('categories', {id: category.id, name, order: category.order});
@@ -2267,7 +2847,7 @@
     addRow.className = 'folder-pick-row add-new';
     addRow.textContent = '+ New Folder';
     addRow.addEventListener('click', async () => {
-      const name = (prompt('Name this folder:')||'').trim();
+      const name = (await openTextPrompt('Name this folder', '', 'Folder name'))?.trim();
       if(!name) return;
       const nextOrder = state.folders.reduce((m,f)=>Math.max(m,f.order||0), -1) + 1;
       const id = 'folder_' + crypto.randomUUID();
@@ -2777,6 +3357,34 @@
     els.folderPickerClose.addEventListener('click', requestCloseOverlay);
     els.folderPickerModal.addEventListener('click', (e) => { if(e.target === els.folderPickerModal) requestCloseOverlay(); });
 
+    els.passwordsNavBtn.addEventListener('click', () => {
+      switchSection(state.section === 'passwords' ? 'documents' : 'passwords');
+    });
+    els.vaultUnlockBtn.addEventListener('click', handleVaultGateSubmit);
+    els.vaultPasswordInput.addEventListener('keydown', (e) => { if(e.key === 'Enter') handleVaultGateSubmit(); });
+    els.vaultPasswordConfirmInput.addEventListener('keydown', (e) => { if(e.key === 'Enter') handleVaultGateSubmit(); });
+    els.vaultForgotBtn.addEventListener('click', forgotVaultPassword);
+    els.lockVaultBtn.addEventListener('click', lockVault);
+    els.addPasswordBtn.addEventListener('click', () => openPasswordEntryModal(null));
+    els.passwordSearchInput.addEventListener('input', (e) => {
+      state.passwordSearch = e.target.value.trim();
+      renderPasswordList();
+    });
+    els.passwordEntryClose.addEventListener('click', requestCloseOverlay);
+    els.passwordEntryCancel.addEventListener('click', requestCloseOverlay);
+    els.passwordEntryModal.addEventListener('click', (e) => { if(e.target === els.passwordEntryModal) requestCloseOverlay(); });
+    els.passwordEntrySave.addEventListener('click', savePasswordEntryFromModal);
+    els.pwDeleteBtn.addEventListener('click', () => {
+      if(state.editingPasswordId) deletePasswordEntryFromVault(state.editingPasswordId);
+    });
+    els.pwToggleVisibility.addEventListener('click', () => {
+      els.pwPasswordInput.type = els.pwPasswordInput.type === 'password' ? 'text' : 'password';
+    });
+    els.pwGenerateBtn.addEventListener('click', () => {
+      els.pwPasswordInput.value = generateStrongPassword();
+      els.pwPasswordInput.type = 'text';
+    });
+
     els.settingsBtn.addEventListener('click', openSettings);
     els.settingsClose.addEventListener('click', requestCloseOverlay);
     els.settingsModal.addEventListener('click', (e) => { if(e.target === els.settingsModal) requestCloseOverlay(); });
@@ -2789,6 +3397,10 @@
     els.pinChangeBtn.addEventListener('click', () => {
       closeSettings();
       showLockScreen('verify-change');
+    });
+    els.recoveryChangeBtn.addEventListener('click', async () => {
+      closeSettings();
+      await promptForRecoveryAnswer();
     });
     els.pinPad.addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-k]');
@@ -2803,6 +3415,29 @@
     });
     els.lockCancelBtn.addEventListener('click', requestCloseOverlay);
     els.forgotPinBtn.addEventListener('click', forgotPin);
+
+    els.textPromptSave.addEventListener('click', () => {
+      const val = els.textPromptInput.value.trim();
+      closeTextPrompt(val || null);
+    });
+    els.textPromptCancel.addEventListener('click', requestCloseOverlay);
+    els.textPromptClose.addEventListener('click', requestCloseOverlay);
+    els.textPromptModal.addEventListener('click', (e) => { if(e.target === els.textPromptModal) requestCloseOverlay(); });
+    els.textPromptInput.addEventListener('keydown', (e) => {
+      if(e.key === 'Enter') els.textPromptSave.click();
+    });
+
+    els.recoveryModalSave.addEventListener('click', () => {
+      const val = els.recoveryAnswerInput.value.trim();
+      if(!val){ toast('Please enter an answer', 'error'); return; }
+      closeRecoveryModal(val);
+    });
+    els.recoveryModalCancel.addEventListener('click', requestCloseOverlay);
+    els.recoveryModalClose.addEventListener('click', requestCloseOverlay);
+    els.recoveryModal.addEventListener('click', (e) => { if(e.target === els.recoveryModal) requestCloseOverlay(); });
+    els.recoveryAnswerInput.addEventListener('keydown', (e) => {
+      if(e.key === 'Enter') els.recoveryModalSave.click();
+    });
 
     els.exportBackupBtn.addEventListener('click', exportBackup);
     els.importBackupBtn.addEventListener('click', () => els.backupFileInput.click());
@@ -2842,6 +3477,8 @@
       if(e.key==='Escape' && els.nameModal.classList.contains('open')) requestCloseOverlay();
       if(e.key==='Escape' && els.folderPickerModal.classList.contains('open')) requestCloseOverlay();
       if(e.key==='Escape' && els.settingsModal.classList.contains('open')) requestCloseOverlay();
+      if(e.key==='Escape' && els.recoveryModal.classList.contains('open')) requestCloseOverlay();
+      if(e.key==='Escape' && els.passwordEntryModal.classList.contains('open')) requestCloseOverlay();
       if(e.key==='Escape' && state.selectMode) exitSelectMode();
     });
   }
