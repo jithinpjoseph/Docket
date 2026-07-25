@@ -114,7 +114,7 @@
     width:16px; height:16px; color:var(--text-faint);
     pointer-events:none;
   }
-  #searchInput{
+  #searchInput, #passwordSearchInput{
     width:100%;
     background:var(--bg);
     border:1px solid var(--border);
@@ -123,8 +123,8 @@
     color:var(--text);
     font-size:14px;
   }
-  #searchInput::placeholder{color:var(--text-faint);}
-  #searchInput:focus-visible{outline:2px solid var(--kraft); outline-offset:0;}
+  #searchInput::placeholder, #passwordSearchInput::placeholder{color:var(--text-faint);}
+  #searchInput:focus-visible, #passwordSearchInput:focus-visible{outline:2px solid var(--kraft); outline-offset:0;}
 
   .topbar-actions{
     display:flex;
@@ -775,6 +775,10 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 20 6"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
         <span>Select</span>
       </button>
+      <button id="trashViewBtn" class="star-filter" title="Trash" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+        <span id="trashViewLabel">Trash</span>
+      </button>
       <select id="sortSelect">
         <option value="custom">My Order</option>
         <option value="date-desc">Newest first</option>
@@ -884,7 +888,7 @@
           <button id="drawerMoveUp" title="Move up">↑ Move up</button>
           <button id="drawerMoveDown" title="Move down">↓ Move down</button>
         </div>
-        <button class="danger" id="drawerDelete">Delete</button>
+        <button class="danger" id="drawerDelete">Move to Trash</button>
       </div>
     </div>
   </aside>
@@ -910,7 +914,7 @@
       <button id="bulkMoveBtn">Move to folder</button>
       <button id="bulkShareBtn">Share</button>
       <button id="bulkStarBtn">★ Important</button>
-      <button id="bulkDeleteBtn" class="danger">Delete</button>
+      <button id="bulkDeleteBtn" class="danger">Move to Trash</button>
       <button id="bulkCancelBtn">Cancel</button>
     </div>
   </div>
@@ -1048,6 +1052,7 @@
     sortBy: 'custom',
     search: '',
     filterImportant: false,
+    viewTrash: false,
     folders: [],
     activeFolder: null,
     categories: [],
@@ -1115,6 +1120,8 @@
     drawerFolderSelect: $('#drawerFolderSelect'),
     drawerCategorySelect: $('#drawerCategorySelect'),
     selectModeBtn: $('#selectModeBtn'),
+    trashViewBtn: $('#trashViewBtn'),
+    trashViewLabel: $('#trashViewLabel'),
     bulkBar: $('#bulkBar'),
     bulkCount: $('#bulkCount'),
     bulkSelectAllBtn: $('#bulkSelectAllBtn'),
@@ -1422,6 +1429,7 @@
       state.mode = 'library';
       await loadFromLibrary();
     }
+    await purgeExpiredTrash();
     renderStatus();
   }
 
@@ -2097,6 +2105,7 @@
         f.folderId = orderMap[key].folderId || null;
         f.expiryDate = orderMap[key].expiryDate || null;
         f.category = orderMap[key].category || null;
+        f.deletedAt = orderMap[key].deletedAt || null;
       } else {
         maxOrder++;
         f.order = maxOrder;
@@ -2104,7 +2113,8 @@
         f.folderId = null;
         f.expiryDate = null;
         f.category = null;
-        await idbPut('fsOrder', {id:key, order:maxOrder, important:false, folderId:null, expiryDate:null, category:null});
+        f.deletedAt = null;
+        await idbPut('fsOrder', {id:key, order:maxOrder, important:false, folderId:null, expiryDate:null, category:null, deletedAt:null});
       }
     }
     state.files = files;
@@ -2153,7 +2163,7 @@
     state.files = docs.map((d,i) => ({
       id: d.id, name: d.name, ext: extOf(d.name), size: d.size,
       modified: d.modified, order: d.order !== undefined ? d.order : i,
-      important: !!d.important, folderId: d.folderId || null, expiryDate: d.expiryDate || null, category: d.category || null, kind: 'lib', blob: d.blob
+      important: !!d.important, folderId: d.folderId || null, expiryDate: d.expiryDate || null, category: d.category || null, deletedAt: d.deletedAt || null, kind: 'lib', blob: d.blob
     }));
     renderAll();
     updateStorageMeter();
@@ -2167,7 +2177,7 @@
         const id = 'lib:' + crypto.randomUUID();
         await idbPut('documents', {
           id, name: file.name, size: file.size,
-          modified: file.lastModified || Date.now(), order: nextOrder++, important:false, folderId: state.activeFolder||null, expiryDate:null, category:null, blob: file
+          modified: file.lastModified || Date.now(), order: nextOrder++, important:false, folderId: state.activeFolder||null, expiryDate:null, category:null, deletedAt:null, blob: file
         });
         count++;
       }catch(err){
@@ -2256,19 +2266,62 @@
   }
 
   async function deleteDocument(fileMeta){
-    if(!confirm('Delete "' + fileMeta.name + '"? This cannot be undone.')) return;
+    try{
+      fileMeta.deletedAt = Date.now();
+      if(fileMeta.kind === 'fs'){
+        await idbPut('fsOrder', {id: fsOrderKey(fileMeta.name), order: fileMeta.order, important: fileMeta.important, folderId: fileMeta.folderId||null, expiryDate: fileMeta.expiryDate||null, category: fileMeta.category||null, deletedAt: fileMeta.deletedAt});
+        await loadFromFolder();
+      } else {
+        await idbPut('documents', {id:fileMeta.id, name:fileMeta.name, size:fileMeta.size, modified:fileMeta.modified, order:fileMeta.order, important:fileMeta.important, folderId:fileMeta.folderId||null, expiryDate:fileMeta.expiryDate||null, category:fileMeta.category||null, deletedAt:fileMeta.deletedAt, blob:fileMeta.blob});
+        await loadFromLibrary();
+      }
+      toast('Moved to Trash — recoverable for 30 days');
+      closeDrawer();
+    }catch(err){
+      toast('Could not delete ' + fileMeta.name, 'error');
+    }
+  }
+
+  async function restoreDocument(fileMeta){
+    try{
+      fileMeta.deletedAt = null;
+      if(fileMeta.kind === 'fs'){
+        await idbPut('fsOrder', {id: fsOrderKey(fileMeta.name), order: fileMeta.order, important: fileMeta.important, folderId: fileMeta.folderId||null, expiryDate: fileMeta.expiryDate||null, category: fileMeta.category||null, deletedAt: null});
+        await loadFromFolder();
+      } else {
+        await idbPut('documents', {id:fileMeta.id, name:fileMeta.name, size:fileMeta.size, modified:fileMeta.modified, order:fileMeta.order, important:fileMeta.important, folderId:fileMeta.folderId||null, expiryDate:fileMeta.expiryDate||null, category:fileMeta.category||null, deletedAt:null, blob:fileMeta.blob});
+        await loadFromLibrary();
+      }
+      toast('Restored ' + fileMeta.name, 'success');
+      closeDrawer();
+    }catch(err){
+      toast('Could not restore ' + fileMeta.name, 'error');
+    }
+  }
+
+  async function permanentlyDeleteDocument(fileMeta, skipConfirm){
+    if(!skipConfirm && !confirm('Permanently delete "' + fileMeta.name + '"? This cannot be undone.')) return;
     try{
       if(fileMeta.kind === 'fs'){
-        await state.folderHandle.removeEntry(fileMeta.name);
+        await state.folderHandle.removeEntry(fileMeta.name).catch(()=>{});
+        await idbDelete('fsOrder', fsOrderKey(fileMeta.name));
         await loadFromFolder();
       } else {
         await idbDelete('documents', fileMeta.id);
         await loadFromLibrary();
       }
-      toast('Deleted ' + fileMeta.name);
-      closeDrawer();
+      if(!skipConfirm){ toast('Permanently deleted', 'success'); closeDrawer(); }
     }catch(err){
-      toast('Could not delete ' + fileMeta.name, 'error');
+      if(!skipConfirm) toast('Could not delete ' + fileMeta.name, 'error');
+    }
+  }
+
+  const TRASH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+  async function purgeExpiredTrash(){
+    const now = Date.now();
+    const expired = state.files.filter(f => f.deletedAt && (now - f.deletedAt) > TRASH_RETENTION_MS);
+    for(const f of expired){
+      await permanentlyDeleteDocument(f, true);
     }
   }
 
@@ -2279,7 +2332,7 @@
       if(fileMeta.kind === 'lib'){
         await idbPut('documents', {
           id: fileMeta.id, name: newName, size: fileMeta.size,
-          modified: fileMeta.modified, order: fileMeta.order, important: fileMeta.important, folderId:fileMeta.folderId||null, expiryDate:fileMeta.expiryDate||null, category:fileMeta.category||null, blob: fileMeta.blob
+          modified: fileMeta.modified, order: fileMeta.order, important: fileMeta.important, folderId:fileMeta.folderId||null, expiryDate:fileMeta.expiryDate||null, category:fileMeta.category||null, deletedAt:fileMeta.deletedAt||null, blob: fileMeta.blob
         });
         await loadFromLibrary();
       } else {
@@ -2295,7 +2348,7 @@
         await writable.close();
         await state.folderHandle.removeEntry(fileMeta.name);
         await idbDelete('fsOrder', fsOrderKey(fileMeta.name));
-        await idbPut('fsOrder', {id: fsOrderKey(newName), order: fileMeta.order, important: fileMeta.important, folderId:fileMeta.folderId||null, expiryDate:fileMeta.expiryDate||null, category:fileMeta.category||null});
+        await idbPut('fsOrder', {id: fsOrderKey(newName), order: fileMeta.order, important: fileMeta.important, folderId:fileMeta.folderId||null, expiryDate:fileMeta.expiryDate||null, category:fileMeta.category||null, deletedAt:fileMeta.deletedAt||null});
         await loadFromFolder();
       }
       toast('Renamed to ' + newName, 'success');
@@ -2316,11 +2369,11 @@
     const tmp = a.order; a.order = b.order; b.order = tmp;
     try{
       if(a.kind === 'lib'){
-        await idbPut('documents', {id:a.id, name:a.name, size:a.size, modified:a.modified, order:a.order, important:a.important, folderId:a.folderId||null, expiryDate:a.expiryDate||null, category:a.category||null, blob:a.blob});
-        await idbPut('documents', {id:b.id, name:b.name, size:b.size, modified:b.modified, order:b.order, important:b.important, folderId:b.folderId||null, expiryDate:b.expiryDate||null, category:b.category||null, blob:b.blob});
+        await idbPut('documents', {id:a.id, name:a.name, size:a.size, modified:a.modified, order:a.order, important:a.important, folderId:a.folderId||null, expiryDate:a.expiryDate||null, category:a.category||null, deletedAt:a.deletedAt||null, blob:a.blob});
+        await idbPut('documents', {id:b.id, name:b.name, size:b.size, modified:b.modified, order:b.order, important:b.important, folderId:b.folderId||null, expiryDate:b.expiryDate||null, category:b.category||null, deletedAt:b.deletedAt||null, blob:b.blob});
       } else {
-        await idbPut('fsOrder', {id: fsOrderKey(a.name), order: a.order, important: a.important, folderId:a.folderId||null, expiryDate:a.expiryDate||null, category:a.category||null});
-        await idbPut('fsOrder', {id: fsOrderKey(b.name), order: b.order, important: b.important, folderId:b.folderId||null, expiryDate:b.expiryDate||null, category:b.category||null});
+        await idbPut('fsOrder', {id: fsOrderKey(a.name), order: a.order, important: a.important, folderId:a.folderId||null, expiryDate:a.expiryDate||null, category:a.category||null, deletedAt:a.deletedAt||null});
+        await idbPut('fsOrder', {id: fsOrderKey(b.name), order: b.order, important: b.important, folderId:b.folderId||null, expiryDate:b.expiryDate||null, category:b.category||null, deletedAt:b.deletedAt||null});
       }
       renderAll();
       if(els.drawer.classList.contains('open') && els.drawer.dataset.fileId === fileMeta.id) openDrawer(a);
@@ -2410,9 +2463,9 @@
         if(!f || f.order === i) continue;
         f.order = i;
         if(f.kind === 'lib'){
-          await idbPut('documents', {id:f.id, name:f.name, size:f.size, modified:f.modified, order:f.order, important:f.important, folderId:f.folderId||null, expiryDate:f.expiryDate||null, category:f.category||null, blob:f.blob});
+          await idbPut('documents', {id:f.id, name:f.name, size:f.size, modified:f.modified, order:f.order, important:f.important, folderId:f.folderId||null, expiryDate:f.expiryDate||null, category:f.category||null, deletedAt:f.deletedAt||null, blob:f.blob});
         } else {
-          await idbPut('fsOrder', {id: fsOrderKey(f.name), order:f.order, important:f.important, folderId:f.folderId||null, expiryDate:f.expiryDate||null, category:f.category||null});
+          await idbPut('fsOrder', {id: fsOrderKey(f.name), order:f.order, important:f.important, folderId:f.folderId||null, expiryDate:f.expiryDate||null, category:f.category||null, deletedAt:f.deletedAt||null});
         }
       }
       renderAll();
@@ -2431,10 +2484,10 @@
       if(fileMeta.kind === 'lib'){
         await idbPut('documents', {
           id: fileMeta.id, name: fileMeta.name, size: fileMeta.size,
-          modified: fileMeta.modified, order: fileMeta.order, important: next, folderId:fileMeta.folderId||null, expiryDate:fileMeta.expiryDate||null, category:fileMeta.category||null, blob: fileMeta.blob
+          modified: fileMeta.modified, order: fileMeta.order, important: next, folderId:fileMeta.folderId||null, expiryDate:fileMeta.expiryDate||null, category:fileMeta.category||null, deletedAt:fileMeta.deletedAt||null, blob: fileMeta.blob
         });
       } else {
-        await idbPut('fsOrder', {id: fsOrderKey(fileMeta.name), order: fileMeta.order, important: next, folderId:fileMeta.folderId||null, expiryDate:fileMeta.expiryDate||null, category:fileMeta.category||null});
+        await idbPut('fsOrder', {id: fsOrderKey(fileMeta.name), order: fileMeta.order, important: next, folderId:fileMeta.folderId||null, expiryDate:fileMeta.expiryDate||null, category:fileMeta.category||null, deletedAt:fileMeta.deletedAt||null});
       }
     }catch(err){
       fileMeta.important = !next;
@@ -2488,9 +2541,9 @@
       for(const f of affected){
         f.folderId = null;
         if(f.kind === 'lib'){
-          await idbPut('documents', {id:f.id, name:f.name, size:f.size, modified:f.modified, order:f.order, important:f.important, folderId:null, expiryDate:f.expiryDate||null, category:f.category||null, blob:f.blob});
+          await idbPut('documents', {id:f.id, name:f.name, size:f.size, modified:f.modified, order:f.order, important:f.important, folderId:null, expiryDate:f.expiryDate||null, category:f.category||null, deletedAt:f.deletedAt||null, blob:f.blob});
         } else {
-          await idbPut('fsOrder', {id: fsOrderKey(f.name), order:f.order, important:f.important, folderId:null, expiryDate:f.expiryDate||null, category:f.category||null});
+          await idbPut('fsOrder', {id: fsOrderKey(f.name), order:f.order, important:f.important, folderId:null, expiryDate:f.expiryDate||null, category:f.category||null, deletedAt:f.deletedAt||null});
         }
       }
       await loadFolders();
@@ -2546,9 +2599,9 @@
       for(const f of affected){
         f.category = null;
         if(f.kind === 'lib'){
-          await idbPut('documents', {id:f.id, name:f.name, size:f.size, modified:f.modified, order:f.order, important:f.important, folderId:f.folderId||null, expiryDate:f.expiryDate||null, category:null, blob:f.blob});
+          await idbPut('documents', {id:f.id, name:f.name, size:f.size, modified:f.modified, order:f.order, important:f.important, folderId:f.folderId||null, expiryDate:f.expiryDate||null, category:null, deletedAt:null, blob:f.blob});
         } else {
-          await idbPut('fsOrder', {id: fsOrderKey(f.name), order:f.order, important:f.important, folderId:f.folderId||null, expiryDate:f.expiryDate||null, category:null});
+          await idbPut('fsOrder', {id: fsOrderKey(f.name), order:f.order, important:f.important, folderId:f.folderId||null, expiryDate:f.expiryDate||null, category:null, deletedAt:null});
         }
       }
       await loadCategories();
@@ -2563,12 +2616,13 @@
 
   function renderCategoryBar(){
     els.categoryBar.innerHTML = '';
+    const activeFiles = state.files.filter(f => !f.deletedAt);
     const counts = {};
-    state.files.forEach(f => { if(f.category) counts[f.category] = (counts[f.category]||0)+1; });
+    activeFiles.forEach(f => { if(f.category) counts[f.category] = (counts[f.category]||0)+1; });
 
     const allChip = document.createElement('button');
     allChip.className = 'folder-chip' + (state.activeCategory === null ? ' active' : '');
-    allChip.innerHTML = 'All categories <span class="count">' + state.files.length + '</span>';
+    allChip.innerHTML = 'All categories <span class="count">' + activeFiles.length + '</span>';
     allChip.addEventListener('click', () => { state.activeCategory = null; renderCategoryBar(); renderAll(); });
     els.categoryBar.appendChild(allChip);
 
@@ -2607,10 +2661,10 @@
       if(fileMeta.kind === 'lib'){
         await idbPut('documents', {
           id: fileMeta.id, name: fileMeta.name, size: fileMeta.size, modified: fileMeta.modified,
-          order: fileMeta.order, important: fileMeta.important, folderId:fileMeta.folderId, expiryDate:fileMeta.expiryDate||null, category:fileMeta.category||null, blob: fileMeta.blob
+          order: fileMeta.order, important: fileMeta.important, folderId:fileMeta.folderId, expiryDate:fileMeta.expiryDate||null, category:fileMeta.category||null, deletedAt:fileMeta.deletedAt||null, blob: fileMeta.blob
         });
       } else {
-        await idbPut('fsOrder', {id: fsOrderKey(fileMeta.name), order: fileMeta.order, important: fileMeta.important, folderId:fileMeta.folderId, expiryDate:fileMeta.expiryDate||null, category:fileMeta.category||null});
+        await idbPut('fsOrder', {id: fsOrderKey(fileMeta.name), order: fileMeta.order, important: fileMeta.important, folderId:fileMeta.folderId, expiryDate:fileMeta.expiryDate||null, category:fileMeta.category||null, deletedAt:fileMeta.deletedAt||null});
       }
       renderFolderBar();
       renderAll();
@@ -2625,10 +2679,10 @@
       if(fileMeta.kind === 'lib'){
         await idbPut('documents', {
           id: fileMeta.id, name: fileMeta.name, size: fileMeta.size, modified: fileMeta.modified,
-          order: fileMeta.order, important: fileMeta.important, folderId: fileMeta.folderId||null, expiryDate:fileMeta.expiryDate, category:fileMeta.category||null, blob: fileMeta.blob
+          order: fileMeta.order, important: fileMeta.important, folderId: fileMeta.folderId||null, expiryDate:fileMeta.expiryDate, category:fileMeta.category||null, deletedAt:fileMeta.deletedAt||null, blob: fileMeta.blob
         });
       } else {
-        await idbPut('fsOrder', {id: fsOrderKey(fileMeta.name), order: fileMeta.order, important: fileMeta.important, folderId: fileMeta.folderId||null, expiryDate:fileMeta.expiryDate, category:fileMeta.category||null});
+        await idbPut('fsOrder', {id: fsOrderKey(fileMeta.name), order: fileMeta.order, important: fileMeta.important, folderId: fileMeta.folderId||null, expiryDate:fileMeta.expiryDate, category:fileMeta.category||null, deletedAt:fileMeta.deletedAt||null});
       }
       toast(dateStr ? 'Expiry date saved' : 'Expiry date cleared', 'success');
       renderAll();
@@ -2644,10 +2698,10 @@
         await idbPut('documents', {
           id: fileMeta.id, name: fileMeta.name, size: fileMeta.size, modified: fileMeta.modified,
           order: fileMeta.order, important: fileMeta.important, folderId: fileMeta.folderId||null,
-          expiryDate: fileMeta.expiryDate||null, category: fileMeta.category, blob: fileMeta.blob
+          expiryDate: fileMeta.expiryDate||null, category:fileMeta.category, deletedAt:fileMeta.deletedAt||null, blob: fileMeta.blob
         });
       } else {
-        await idbPut('fsOrder', {id: fsOrderKey(fileMeta.name), order: fileMeta.order, important: fileMeta.important, folderId: fileMeta.folderId||null, expiryDate: fileMeta.expiryDate||null, category: fileMeta.category});
+        await idbPut('fsOrder', {id: fsOrderKey(fileMeta.name), order: fileMeta.order, important: fileMeta.important, folderId: fileMeta.folderId||null, expiryDate: fileMeta.expiryDate||null, category:fileMeta.category, deletedAt:fileMeta.deletedAt||null});
       }
       renderAll();
     }catch(err){
@@ -2657,12 +2711,13 @@
 
   function renderFolderBar(){
     els.folderBar.innerHTML = '';
+    const activeFiles = state.files.filter(f => !f.deletedAt);
     const counts = {};
-    state.files.forEach(f => { const k = f.folderId||'__all__'; counts[k] = (counts[k]||0)+1; });
+    activeFiles.forEach(f => { const k = f.folderId||'__all__'; counts[k] = (counts[k]||0)+1; });
 
     const allChip = document.createElement('button');
     allChip.className = 'folder-chip' + (state.activeFolder === null ? ' active' : '');
-    allChip.innerHTML = 'All <span class="count">' + state.files.length + '</span>';
+    allChip.innerHTML = 'All <span class="count">' + activeFiles.length + '</span>';
     allChip.addEventListener('click', () => { state.activeFolder = null; renderFolderBar(); renderAll(); });
     els.folderBar.appendChild(allChip);
 
@@ -2745,9 +2800,9 @@
         if(!f || f.important) continue;
         f.important = true;
         if(f.kind === 'lib'){
-          await idbPut('documents', {id:f.id, name:f.name, size:f.size, modified:f.modified, order:f.order, important:true, folderId:f.folderId||null, expiryDate:f.expiryDate||null, category:f.category||null, blob:f.blob});
+          await idbPut('documents', {id:f.id, name:f.name, size:f.size, modified:f.modified, order:f.order, important:true, folderId:f.folderId||null, expiryDate:f.expiryDate||null, category:f.category||null, deletedAt:f.deletedAt||null, blob:f.blob});
         } else {
-          await idbPut('fsOrder', {id: fsOrderKey(f.name), order:f.order, important:true, folderId:f.folderId||null, expiryDate:f.expiryDate||null, category:f.category||null});
+          await idbPut('fsOrder', {id: fsOrderKey(f.name), order:f.order, important:true, folderId:f.folderId||null, expiryDate:f.expiryDate||null, category:f.category||null, deletedAt:f.deletedAt||null});
         }
       }
       toast(ids.length + ' marked as Important', 'success');
@@ -2783,18 +2838,19 @@
   async function bulkDeleteSelected(){
     const ids = Array.from(state.selectedIds);
     if(!ids.length) return;
-    if(!confirm('Delete ' + ids.length + ' document' + (ids.length===1?'':'s') + '? This cannot be undone.')) return;
     try{
+      const now = Date.now();
       for(const id of ids){
         const f = state.files.find(x => x.id === id);
         if(!f) continue;
+        f.deletedAt = now;
         if(f.kind === 'fs'){
-          await state.folderHandle.removeEntry(f.name).catch(()=>{});
+          await idbPut('fsOrder', {id: fsOrderKey(f.name), order: f.order, important: f.important, folderId: f.folderId||null, expiryDate: f.expiryDate||null, category: f.category||null, deletedAt: now});
         } else {
-          await idbDelete('documents', f.id);
+          await idbPut('documents', {id:f.id, name:f.name, size:f.size, modified:f.modified, order:f.order, important:f.important, folderId:f.folderId||null, expiryDate:f.expiryDate||null, category:f.category||null, deletedAt: now, blob:f.blob});
         }
       }
-      toast(ids.length + ' document' + (ids.length===1?'':'s') + ' deleted', 'success');
+      toast(ids.length + ' document' + (ids.length===1?'':'s') + ' moved to Trash', 'success');
       exitSelectMode();
       if(state.mode === 'fs') await loadFromFolder(); else await loadFromLibrary();
     }catch(err){
@@ -2811,9 +2867,9 @@
         if(!f) continue;
         f.folderId = folderId || null;
         if(f.kind === 'lib'){
-          await idbPut('documents', {id:f.id, name:f.name, size:f.size, modified:f.modified, order:f.order, important:f.important, folderId:f.folderId, expiryDate:f.expiryDate||null, category:f.category||null, blob:f.blob});
+          await idbPut('documents', {id:f.id, name:f.name, size:f.size, modified:f.modified, order:f.order, important:f.important, folderId:f.folderId, expiryDate:f.expiryDate||null, category:f.category||null, deletedAt:f.deletedAt||null, blob:f.blob});
         } else {
-          await idbPut('fsOrder', {id: fsOrderKey(f.name), order:f.order, important:f.important, folderId:f.folderId, expiryDate:f.expiryDate||null, category:f.category||null});
+          await idbPut('fsOrder', {id: fsOrderKey(f.name), order:f.order, important:f.important, folderId:f.folderId, expiryDate:f.expiryDate||null, category:f.category||null, deletedAt:f.deletedAt||null});
         }
       }
       const folderName = folderId ? (state.folders.find(x=>x.id===folderId)||{}).name : 'Unfiled';
@@ -2910,6 +2966,16 @@
 
   function getFilteredSorted(){
     let list = state.files.slice();
+    if(state.viewTrash){
+      list = list.filter(f => !!f.deletedAt);
+      if(state.search){
+        const q = state.search.toLowerCase();
+        list = list.filter(f => f.name.toLowerCase().includes(q));
+      }
+      list.sort((a,b) => (b.deletedAt||0) - (a.deletedAt||0));
+      return list;
+    }
+    list = list.filter(f => !f.deletedAt);
     if(state.activeFolder !== null){
       list = list.filter(f => f.folderId === state.activeFolder);
     }
@@ -2978,10 +3044,11 @@
     renderFolderBar();
     renderCategoryBar();
     const list = getFilteredSorted();
-    els.fileCount.textContent = list.length + (list.length===1 ? ' document' : ' documents') +
-      (state.search && state.files.length !== list.length ? ' (of ' + state.files.length + ')' : '');
+    const totalRelevant = state.viewTrash ? state.files.filter(f => f.deletedAt).length : state.files.filter(f => !f.deletedAt).length;
+    els.fileCount.textContent = list.length + (list.length===1 ? (state.viewTrash?' item':' document') : (state.viewTrash?' items':' documents')) +
+      (state.search && totalRelevant !== list.length ? ' (of ' + totalRelevant + ')' : '');
 
-    if(state.files.length === 0){
+    if(totalRelevant === 0){
       renderEmpty();
       els.fileGrid.innerHTML = '';
       return;
@@ -2989,7 +3056,8 @@
     els.emptyState.hidden = true;
 
     if(list.length === 0){
-      els.fileGrid.innerHTML = '<div style="color:var(--text-faint); font-size:13px; padding:30px 4px; font-family:var(--mono);">No documents match "' + escapeHtml(state.search) + '".</div>';
+      const msg = state.viewTrash ? 'No trashed items match "' : 'No documents match "';
+      els.fileGrid.innerHTML = '<div style="color:var(--text-faint); font-size:13px; padding:30px 4px; font-family:var(--mono);">' + msg + escapeHtml(state.search) + '".</div>';
       return;
     }
 
@@ -3000,9 +3068,14 @@
   }
 
   function renderEmpty(){
-    if(state.files.length > 0){ els.emptyState.hidden = true; return; }
+    const relevantCount = state.viewTrash ? state.files.filter(f => f.deletedAt).length : state.files.filter(f => !f.deletedAt).length;
+    if(relevantCount > 0){ els.emptyState.hidden = true; return; }
     els.emptyState.hidden = false;
-    if(state.mode === 'fs' && state.permission !== 'granted'){
+    els.emptyAddBtn.hidden = state.viewTrash;
+    if(state.viewTrash){
+      els.emptyTitle.textContent = 'Trash is empty';
+      els.emptyText.textContent = 'Deleted documents show up here for 30 days before they\'re permanently removed.';
+    } else if(state.mode === 'fs' && state.permission !== 'granted'){
       els.emptyTitle.textContent = state.folderHandle ? 'Folder needs reconnecting' : 'Connect a folder to begin';
       els.emptyText.textContent = state.folderHandle
         ? 'Click "Reconnect folder" above to restore access, or add a document to pick a new one.'
@@ -3013,8 +3086,61 @@
     }
   }
 
+  function daysLeftInTrash(deletedAt){
+    const elapsed = Date.now() - deletedAt;
+    const remaining = Math.max(0, Math.ceil((TRASH_RETENTION_MS - elapsed) / 86400000));
+    return remaining;
+  }
+
+  function renderTrashCard(f, info){
+    const card = document.createElement('div');
+    card.className = 'file-card';
+    card.dataset.id = f.id;
+
+    const tab = document.createElement('div');
+    tab.className = 'file-tab';
+    tab.style.background = info.color;
+    tab.textContent = info.label;
+    card.appendChild(tab);
+
+    const name = document.createElement('div');
+    name.className = 'file-name';
+    name.title = f.name;
+    name.textContent = f.name;
+    card.appendChild(name);
+
+    const daysLeft = daysLeftInTrash(f.deletedAt);
+    const meta = document.createElement('div');
+    meta.className = 'file-meta';
+    meta.innerHTML = '<span>' + formatBytes(f.size) + '</span><span>·</span><span>' +
+      (daysLeft <= 0 ? 'Deleting soon' : daysLeft + ' day' + (daysLeft===1?'':'s') + ' left') + '</span>';
+    card.appendChild(meta);
+
+    const actions = document.createElement('div');
+    actions.className = 'file-actions';
+    actions.innerHTML = `
+      <button data-act="restore" title="Restore" aria-label="Restore ${escapeHtml(f.name)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg></button>
+      <button data-act="wipe" class="danger" title="Delete Permanently" aria-label="Delete ${escapeHtml(f.name)} permanently"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button>
+    `;
+    card.appendChild(actions);
+
+    card.addEventListener('click', (e) => {
+      const actBtn = e.target.closest('button[data-act]');
+      if(!actBtn) return;
+      if(actBtn.dataset.act === 'restore') restoreDocument(f);
+      else if(actBtn.dataset.act === 'wipe') permanentlyDeleteDocument(f);
+    });
+
+    return card;
+  }
+
   function renderCard(f){
     const info = typeInfo(f.ext);
+
+    if(state.viewTrash){
+      return renderTrashCard(f, info);
+    }
+
     const card = document.createElement('div');
     card.className = 'file-card';
     card.tabIndex = 0;
@@ -3110,7 +3236,7 @@
     actions.innerHTML = `
       <button data-act="open" title="Open" aria-label="Open ${escapeHtml(f.name)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg></button>
       <button data-act="share" title="Share" aria-label="Share ${escapeHtml(f.name)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"/><line x1="15.4" y1="6.5" x2="8.6" y2="10.5"/></svg></button>
-      <button data-act="delete" class="danger" title="Delete" aria-label="Delete ${escapeHtml(f.name)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button>
+      <button data-act="delete" class="danger" title="Move to Trash" aria-label="Move ${escapeHtml(f.name)} to Trash"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button>
     `;
     if(!state.selectMode) card.appendChild(actions);
 
@@ -3343,6 +3469,17 @@
     els.importantFilterBtn.addEventListener('click', () => {
       state.filterImportant = !state.filterImportant;
       els.importantFilterBtn.setAttribute('aria-pressed', String(state.filterImportant));
+      renderAll();
+    });
+
+    els.trashViewBtn.addEventListener('click', () => {
+      state.viewTrash = !state.viewTrash;
+      els.trashViewBtn.setAttribute('aria-pressed', String(state.viewTrash));
+      els.folderBar.hidden = state.viewTrash;
+      els.categoryBar.hidden = state.viewTrash;
+      els.importantFilterBtn.hidden = state.viewTrash;
+      els.selectModeBtn.hidden = state.viewTrash;
+      if(state.viewTrash && state.selectMode) exitSelectMode();
       renderAll();
     });
 
