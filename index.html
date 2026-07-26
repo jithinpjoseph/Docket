@@ -812,6 +812,7 @@
       <h2 id="emptyTitle">No documents yet</h2>
       <p id="emptyText">Add your first file — it'll be saved here and ready any time you come back.</p>
       <button class="btn-primary" id="emptyAddBtn">+ Add Document</button>
+      <button class="lock-link" id="useLibraryModeBtn" hidden>My documents were saved in the app before — show those instead</button>
     </div>
     <div class="grid list-view" id="fileGrid"></div>
   </main>
@@ -1088,6 +1089,7 @@
     connectBtn: $('#connectBtn'),
     addBtn: $('#addBtn'),
     emptyAddBtn: $('#emptyAddBtn'),
+    useLibraryModeBtn: $('#useLibraryModeBtn'),
     searchInput: $('#searchInput'),
     sortSelect: $('#sortSelect'),
     fileGrid: $('#fileGrid'),
@@ -3317,6 +3319,7 @@
     if(relevantCount > 0){ els.emptyState.hidden = true; return; }
     els.emptyState.hidden = false;
     els.emptyAddBtn.hidden = state.viewTrash;
+    els.useLibraryModeBtn.hidden = true;
     if(state.viewTrash){
       els.emptyTitle.textContent = 'Trash is empty';
       els.emptyText.textContent = 'Deleted documents show up here for 30 days before they\'re permanently removed.';
@@ -3325,6 +3328,7 @@
       els.emptyText.textContent = state.folderHandle
         ? 'Click "Reconnect folder" above to restore access, or add a document to pick a new one.'
         : 'Docket saves straight to a real folder on your computer, and reads from it every time you return.';
+      els.useLibraryModeBtn.hidden = false;
     } else {
       els.emptyTitle.textContent = 'No documents yet';
       els.emptyText.textContent = 'Bring in the documents already on your phone — pick several at once, then rename, reorder, and share them from one place.';
@@ -3700,6 +3704,12 @@
       } else {
         els.fileInput.click();
       }
+    });
+    els.useLibraryModeBtn.addEventListener('click', async () => {
+      state.mode = 'library';
+      renderStatus();
+      await loadFromLibrary();
+      toast('Showing your in-app documents', 'success');
     });
     els.fileInput.addEventListener('change', (e) => {
       openNameModal(Array.from(e.target.files));
