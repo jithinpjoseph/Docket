@@ -627,6 +627,7 @@
   #forgotPinBtn{margin-top:10px; color:var(--red); opacity:0.8;}
 
   #recoveryModal{z-index:210;} /* above the lock screen (200), since Forgot PIN opens this while locked */
+  #textPromptModal{z-index:220;} /* above every other modal, since it can be triggered while Settings or other modals are still open */
   .recovery-question{font-size:16px; font-weight:700; color:var(--text); margin:2px 0 14px;}
   #recoveryAnswerInput{
     width:100%; background:var(--bg); border:1px solid var(--border); border-radius:8px;
@@ -1433,10 +1434,21 @@
           renderEmpty();
         }
       } else {
-        state.mode = 'fs';
-        state.permission = 'none';
-        renderStatus();
-        renderEmpty();
+        // No real folder has ever been connected on this device. Before
+        // showing the "connect a folder" empty state, check whether there
+        // are already documents saved in the app's own storage — if so,
+        // those are the person's real data and take priority, regardless
+        // of whether this browser happens to also support folder-linking.
+        const existingLibraryDocs = await idbGetAll('documents').catch(()=>[]);
+        if(existingLibraryDocs.length > 0){
+          state.mode = 'library';
+          await loadFromLibrary();
+        } else {
+          state.mode = 'fs';
+          state.permission = 'none';
+          renderStatus();
+          renderEmpty();
+        }
       }
     } else {
       state.mode = 'library';
@@ -1789,12 +1801,13 @@
   function normalizeAnswer(s){ return (s||'').trim().toLowerCase(); }
 
   let textPromptResolve = null;
-  function openTextPrompt(title, initialValue, placeholder){
+  function openTextPrompt(title, initialValue, placeholder, inputType){
     return new Promise((resolve) => {
       textPromptResolve = resolve;
       els.textPromptTitle.textContent = title;
       els.textPromptInput.value = initialValue || '';
       els.textPromptInput.placeholder = placeholder || '';
+      els.textPromptInput.type = inputType || 'text';
       els.textPromptModal.classList.add('open');
       openOverlay(closeTextPrompt);
       setTimeout(() => { els.textPromptInput.focus(); els.textPromptInput.select(); }, 60);
@@ -1947,15 +1960,43 @@
     els.docEncryptToggleBtn.textContent = state.documentsEncrypted ? 'Decrypt My Documents' : 'Encrypt My Documents';
   }
 
+  async function ensureVaultUnlockedInline(){
+    if(state.vaultKey) return true;
+
+    if(!state.vaultSetup){
+      // no vault exists yet at all — create one right here instead of sending the person elsewhere
+      const pw = await openTextPrompt('Create a Vault Master Password', '', 'At least 6 characters', 'password');
+      if(!pw) return false;
+      if(pw.length < 6){
+        toast('Use at least 6 characters', 'error');
+        return false;
+      }
+      const confirmPw = await openTextPrompt('Confirm Master Password', '', 'Re-enter the same password', 'password');
+      if(!confirmPw) return false;
+      if(pw !== confirmPw){
+        toast('Passwords didn\'t match — try again', 'error');
+        return false;
+      }
+      await setupVault(pw);
+      toast('Vault created', 'success');
+      return true;
+    }
+
+    for(let attempt = 0; attempt < 3; attempt++){
+      const pw = await openTextPrompt('Unlock Your Vault', '', 'Vault master password', 'password');
+      if(!pw) return false; // user cancelled
+      const ok = await unlockVault(pw);
+      if(ok) return true;
+      toast('Incorrect master password', 'error');
+    }
+    return false;
+  }
+
   async function toggleDocumentEncryption(){
     if(!state.documentsEncrypted){
-      if(!state.vaultSetup){
-        toast('Set up your vault master password first, in the 🔑 Passwords section', 'error');
-        return;
-      }
       if(!state.vaultKey){
-        toast('Unlock your vault first (🔑 Passwords), then try again', 'error');
-        return;
+        const ready = await ensureVaultUnlockedInline();
+        if(!ready) return;
       }
       if(!confirm('Encrypt every document currently stored in Docket using your vault master password? You\'ll need to unlock the vault to open, share, or preview documents from now on.')) return;
       closeSettings();
@@ -1982,8 +2023,8 @@
       }
     } else {
       if(!state.vaultKey){
-        toast('Unlock your vault first (🔑 Passwords) to decrypt your documents', 'error');
-        return;
+        const unlocked = await ensureVaultUnlockedInline();
+        if(!unlocked) return;
       }
       if(!confirm('Decrypt all documents? They\'ll go back to being stored as regular, unencrypted files.')) return;
       closeSettings();
@@ -2396,8 +2437,11 @@
       await writeFilesToFolder(files);
     } else {
       if(state.documentsEncrypted && !state.vaultKey){
-        toast('Unlock your vault (🔑 Passwords) before adding new documents — they need the vault key to encrypt', 'error');
-        return;
+        const unlocked = await ensureVaultUnlockedInline();
+        if(!unlocked){
+          toast('Not added — vault needs to be unlocked to encrypt new documents', 'error');
+          return;
+        }
       }
       await writeFilesToLibrary(files);
     }
@@ -2425,8 +2469,8 @@
 
   async function openDocument(fileMeta){
     if(fileMeta.encrypted && !state.vaultKey){
-      toast('Unlock your vault (🔑 Passwords) to open encrypted documents', 'error');
-      return;
+      const unlocked = await ensureVaultUnlockedInline();
+      if(!unlocked) return;
     }
     try{
       const blob = await getBlobFor(fileMeta);
@@ -2447,8 +2491,8 @@
 
   async function shareDocument(fileMeta){
     if(fileMeta.encrypted && !state.vaultKey){
-      toast('Unlock your vault (🔑 Passwords) to share encrypted documents', 'error');
-      return;
+      const unlocked = await ensureVaultUnlockedInline();
+      if(!unlocked) return;
     }
     try{
       const blob = await getBlobFor(fileMeta);
