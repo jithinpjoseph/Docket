@@ -1006,11 +1006,18 @@
           <button class="settings-btn" id="recoveryChangeBtn" hidden>Update Recovery Answer</button>
         </div>
         <div class="settings-section">
+          <h4>Document Encryption</h4>
+          <p class="settings-hint" id="docEncryptHint">Encrypt every document stored in Docket using your vault master password. Applies to documents saved in the app (not a connected real folder — those stay as regular files so other apps can still open them).</p>
+          <button class="settings-btn" id="docEncryptToggleBtn">Encrypt My Documents</button>
+        </div>
+        <div class="settings-section">
           <h4>Backup</h4>
           <p class="settings-hint">Everything is stored in this browser only. Export a backup file regularly, especially before switching phones or clearing browser data.</p>
+          <p class="settings-hint" id="lastBackupText">Last backup: never</p>
           <button class="settings-btn primary" id="exportBackupBtn">Export Backup</button>
+          <button class="settings-btn" id="shareBackupBtn">📧 Share Backup via Email</button>
           <button class="settings-btn" id="importBackupBtn">Import Backup</button>
-          <input type="file" id="backupFileInput" accept="application/json" hidden>
+          <input type="file" id="backupFileInput" accept="application/json,.json,.txt,text/plain" hidden>
         </div>
       </div>
     </div>
@@ -1071,7 +1078,8 @@
     vaultKey: null,
     passwords: [],
     passwordSearch: '',
-    editingPasswordId: null
+    editingPasswordId: null,
+    documentsEncrypted: false
   };
 
   const $ = (sel) => document.querySelector(sel);
@@ -1138,7 +1146,11 @@
     pinToggleBtn: $('#pinToggleBtn'),
     pinChangeBtn: $('#pinChangeBtn'),
     recoveryChangeBtn: $('#recoveryChangeBtn'),
+    docEncryptToggleBtn: $('#docEncryptToggleBtn'),
+    docEncryptHint: $('#docEncryptHint'),
     exportBackupBtn: $('#exportBackupBtn'),
+    shareBackupBtn: $('#shareBackupBtn'),
+    lastBackupText: $('#lastBackupText'),
     importBackupBtn: $('#importBackupBtn'),
     backupFileInput: $('#backupFileInput'),
     lockScreen: $('#lockScreen'),
@@ -1403,6 +1415,7 @@
     await loadFolders();
     await loadCategories();
     await loadVaultMeta();
+    await loadDocumentEncryptionSetting();
     const capable = ('showDirectoryPicker' in window) && window.isSecureContext;
     if(capable){
       const savedHandle = await idbGet('settings', 'folderHandle').catch(()=>null);
@@ -1431,6 +1444,7 @@
     }
     await purgeExpiredTrash();
     renderStatus();
+    checkBackupReminder();
   }
 
   /* ============ PASSWORD VAULT (real AES-GCM encryption, own master password) ============ */
@@ -1466,6 +1480,16 @@
     const cipher = base64ToBuf(dataB64);
     const plain = await crypto.subtle.decrypt({name:'AES-GCM', iv}, key, cipher);
     return JSON.parse(new TextDecoder().decode(plain));
+  }
+  async function vaultEncryptBytes(key, arrayBuffer){
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const cipher = await crypto.subtle.encrypt({name:'AES-GCM', iv}, key, arrayBuffer);
+    return {iv: bufToBase64(iv), data: bufToBase64(cipher)};
+  }
+  async function vaultDecryptBytes(key, ivB64, dataB64){
+    const iv = new Uint8Array(base64ToBuf(ivB64));
+    const cipher = base64ToBuf(dataB64);
+    return crypto.subtle.decrypt({name:'AES-GCM', iv}, key, cipher); // returns ArrayBuffer
   }
 
   async function loadVaultMeta(){
@@ -1913,13 +1937,87 @@
     updatePinDots();
   }
 
+  async function loadDocumentEncryptionSetting(){
+    const setting = await idbGet('settings', 'documentsEncrypted').catch(()=>null);
+    state.documentsEncrypted = !!(setting && setting.value);
+    updateDocEncryptUI();
+  }
+
+  function updateDocEncryptUI(){
+    els.docEncryptToggleBtn.textContent = state.documentsEncrypted ? 'Decrypt My Documents' : 'Encrypt My Documents';
+  }
+
+  async function toggleDocumentEncryption(){
+    if(!state.documentsEncrypted){
+      if(!state.vaultSetup){
+        toast('Set up your vault master password first, in the 🔑 Passwords section', 'error');
+        return;
+      }
+      if(!state.vaultKey){
+        toast('Unlock your vault first (🔑 Passwords), then try again', 'error');
+        return;
+      }
+      if(!confirm('Encrypt every document currently stored in Docket using your vault master password? You\'ll need to unlock the vault to open, share, or preview documents from now on.')) return;
+      closeSettings();
+      toast('Encrypting documents…');
+      try{
+        const libDocs = state.files.filter(f => f.kind === 'lib' && !f.encrypted);
+        for(const f of libDocs){
+          const buf = await f.blob.arrayBuffer();
+          const enc = await vaultEncryptBytes(state.vaultKey, buf);
+          await idbPut('documents', {
+            id:f.id, name:f.name, size:f.size, modified:f.modified, order:f.order,
+            important:f.important, folderId:f.folderId||null, expiryDate:f.expiryDate||null,
+            category:f.category||null, deletedAt:f.deletedAt||null,
+            encrypted:true, iv:enc.iv, cipherData:enc.data, mimeType: f.blob.type||''
+          });
+        }
+        await idbPut('settings', {key:'documentsEncrypted', value:true});
+        state.documentsEncrypted = true;
+        updateDocEncryptUI();
+        await loadFromLibrary();
+        toast('Documents encrypted', 'success');
+      }catch(err){
+        toast('Could not encrypt all documents — try again', 'error');
+      }
+    } else {
+      if(!state.vaultKey){
+        toast('Unlock your vault first (🔑 Passwords) to decrypt your documents', 'error');
+        return;
+      }
+      if(!confirm('Decrypt all documents? They\'ll go back to being stored as regular, unencrypted files.')) return;
+      closeSettings();
+      toast('Decrypting documents…');
+      try{
+        const libDocs = state.files.filter(f => f.kind === 'lib' && f.encrypted);
+        for(const f of libDocs){
+          const buf = await vaultDecryptBytes(state.vaultKey, f.iv, f.cipherData);
+          const blob = new Blob([buf], {type: f.mimeType||''});
+          await idbPut('documents', {
+            id:f.id, name:f.name, size:f.size, modified:f.modified, order:f.order,
+            important:f.important, folderId:f.folderId||null, expiryDate:f.expiryDate||null,
+            category:f.category||null, deletedAt:f.deletedAt||null,
+            encrypted:false, blob
+          });
+        }
+        await idbPut('settings', {key:'documentsEncrypted', value:false});
+        state.documentsEncrypted = false;
+        updateDocEncryptUI();
+        await loadFromLibrary();
+        toast('Documents decrypted', 'success');
+      }catch(err){
+        toast('Could not decrypt all documents — try again', 'error');
+      }
+    }
+  }
+
   function updatePinSettingsUI(){
     els.pinToggleBtn.textContent = state.pinEnabled ? 'Disable PIN lock' : 'Enable PIN lock';
     els.pinChangeBtn.hidden = !state.pinEnabled;
     els.recoveryChangeBtn.hidden = !state.pinEnabled;
   }
 
-  function openSettings(){ els.settingsModal.classList.add('open'); openOverlay(closeSettings); }
+  function openSettings(){ els.settingsModal.classList.add('open'); openOverlay(closeSettings); updateLastBackupText(); }
   function closeSettings(){ els.settingsModal.classList.remove('open'); }
 
   /* ============ BACKUP / RESTORE ============ */
@@ -1932,26 +2030,59 @@
     });
   }
 
+  async function buildBackupPayload(){
+    const docs = [];
+    for(const f of state.files){
+      if(f.deletedAt) continue; // trashed items are on their way out anyway — skip them
+      const blob = await getBlobFor(f);
+      const data = await blobToDataURL(blob);
+      docs.push({
+        name: f.name, important: !!f.important, expiryDate: f.expiryDate || null,
+        categoryName: f.category ? ((state.categories.find(x => x.id === f.category)||{}).name || null) : null,
+        folderName: f.folderId ? ((state.folders.find(x => x.id === f.folderId)||{}).name || null) : null,
+        data
+      });
+    }
+    return {
+      app: 'docket', version: 1, exportedAt: new Date().toISOString(),
+      folders: state.folders.map(fo => fo.name),
+      categories: state.categories.map(c => c.name),
+      documents: docs
+    };
+  }
+
+  async function recordBackupSuccess(){
+    await idbPut('settings', {key:'lastBackupAt', value: Date.now()}).catch(()=>{});
+    updateLastBackupText();
+  }
+
+  function formatRelativeDays(ts){
+    if(!ts) return 'never';
+    const days = Math.floor((Date.now() - ts) / 86400000);
+    if(days <= 0) return 'today';
+    if(days === 1) return 'yesterday';
+    return days + ' days ago';
+  }
+
+  async function updateLastBackupText(){
+    const setting = await idbGet('settings', 'lastBackupAt').catch(()=>null);
+    const ts = setting ? setting.value : null;
+    els.lastBackupText.textContent = 'Last backup: ' + formatRelativeDays(ts);
+  }
+
+  async function checkBackupReminder(){
+    const setting = await idbGet('settings', 'lastBackupAt').catch(()=>null);
+    const ts = setting ? setting.value : null;
+    const daysSince = ts ? Math.floor((Date.now() - ts) / 86400000) : Infinity;
+    if(state.files.filter(f=>!f.deletedAt).length > 0 && daysSince >= 7){
+      toast('It\'s been ' + (ts ? daysSince + ' days' : 'a while') + ' since your last backup — worth doing one from Settings', 'error');
+    }
+  }
+
   async function exportBackup(){
     toast('Preparing backup…');
     try{
-      const docs = [];
-      for(const f of state.files){
-        const blob = await getBlobFor(f);
-        const data = await blobToDataURL(blob);
-        docs.push({
-          name: f.name, important: !!f.important, expiryDate: f.expiryDate || null,
-          categoryName: f.category ? ((state.categories.find(x => x.id === f.category)||{}).name || null) : null,
-          folderName: f.folderId ? ((state.folders.find(x => x.id === f.folderId)||{}).name || null) : null,
-          data
-        });
-      }
-      const payload = {
-        app: 'docket', version: 1, exportedAt: new Date().toISOString(),
-        folders: state.folders.map(fo => fo.name),
-        categories: state.categories.map(c => c.name),
-        documents: docs
-      };
+      const payload = await buildBackupPayload();
       const blob = new Blob([JSON.stringify(payload)], {type:'application/json'});
       const url = URL.createObjectURL(blob);
       const stamp = new Date().toISOString().slice(0,10);
@@ -1959,9 +2090,34 @@
       a.href = url; a.download = 'docket-backup-' + stamp + '.json';
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(()=>URL.revokeObjectURL(url), 60000);
-      toast(docs.length + ' documents backed up', 'success');
+      toast(payload.documents.length + ' documents backed up', 'success');
+      await recordBackupSuccess();
     }catch(err){
       toast('Backup failed', 'error');
+    }
+  }
+
+  async function shareBackup(){
+    if(!navigator.share){
+      toast('Sharing isn\'t supported in this browser — use Export Backup and attach the file manually instead', 'error');
+      return;
+    }
+    toast('Preparing backup…');
+    try{
+      const payload = await buildBackupPayload();
+      const stamp = new Date().toISOString().slice(0,10);
+      // Chrome's Web Share API only allows a specific set of shareable file types,
+      // and .json isn't one of them — .txt (text/plain) is, and the content still
+      // parses back in fine on import regardless of the file's extension.
+      const file = new File([JSON.stringify(payload)], 'docket-backup-' + stamp + '.txt', {type:'text/plain'});
+      if(navigator.canShare && !navigator.canShare({files:[file]})){
+        toast('This browser can\'t share files directly — use Export Backup instead', 'error');
+        return;
+      }
+      await navigator.share({files:[file], title:'Docket Backup', text:'Docket backup — ' + payload.documents.length + ' documents. Save the attached file, then use Import Backup in Docket to restore it (works even though it\'s a .txt file).'});
+      await recordBackupSuccess();
+    }catch(err){
+      if(err.name !== 'AbortError') toast('Could not share the backup — try Export Backup instead and attach it manually', 'error');
     }
   }
 
@@ -1969,9 +2125,18 @@
     if(state.mode === 'lib'){
       const id = 'lib:' + crypto.randomUUID();
       const nextOrder = state.files.reduce((m,f)=>Math.max(m,f.order||0), -1) + 1;
+      let storageFields;
+      if(state.documentsEncrypted && state.vaultKey){
+        const buf = await blob.arrayBuffer();
+        const enc = await vaultEncryptBytes(state.vaultKey, buf);
+        storageFields = {encrypted:true, iv:enc.iv, cipherData:enc.data, mimeType:blob.type||''};
+      } else {
+        storageFields = {encrypted:false, blob};
+      }
       await idbPut('documents', {
         id, name, size: blob.size, modified: Date.now(), order: nextOrder,
-        important, expiryDate, folderId, category: category||null, blob
+        important, expiryDate, folderId, category: category||null, deletedAt: null,
+        ...storageFields
       });
     } else {
       const uniqueName = await uniqueNameForFolder(name);
@@ -2163,7 +2328,9 @@
     state.files = docs.map((d,i) => ({
       id: d.id, name: d.name, ext: extOf(d.name), size: d.size,
       modified: d.modified, order: d.order !== undefined ? d.order : i,
-      important: !!d.important, folderId: d.folderId || null, expiryDate: d.expiryDate || null, category: d.category || null, deletedAt: d.deletedAt || null, kind: 'lib', blob: d.blob
+      important: !!d.important, folderId: d.folderId || null, expiryDate: d.expiryDate || null, category: d.category || null, deletedAt: d.deletedAt || null,
+      encrypted: !!d.encrypted, iv: d.iv, cipherData: d.cipherData, mimeType: d.mimeType,
+      kind: 'lib', blob: d.blob
     }));
     renderAll();
     updateStorageMeter();
@@ -2172,12 +2339,22 @@
   async function writeFilesToLibrary(fileList){
     let count = 0;
     let nextOrder = state.files.reduce((m,f)=>Math.max(m, f.order||0), -1) + 1;
+    const shouldEncrypt = state.documentsEncrypted && state.vaultKey;
     for(const file of fileList){
       try{
         const id = 'lib:' + crypto.randomUUID();
+        let storageFields;
+        if(shouldEncrypt){
+          const buf = await file.arrayBuffer();
+          const enc = await vaultEncryptBytes(state.vaultKey, buf);
+          storageFields = {encrypted:true, iv:enc.iv, cipherData:enc.data, mimeType:file.type||''};
+        } else {
+          storageFields = {encrypted:false, blob:file};
+        }
         await idbPut('documents', {
           id, name: file.name, size: file.size,
-          modified: file.lastModified || Date.now(), order: nextOrder++, important:false, folderId: state.activeFolder||null, expiryDate:null, category:null, deletedAt:null, blob: file
+          modified: file.lastModified || Date.now(), order: nextOrder++, important:false, folderId: state.activeFolder||null, expiryDate:null, category:null, deletedAt:null,
+          ...storageFields
         });
         count++;
       }catch(err){
@@ -2185,7 +2362,7 @@
       }
     }
     if(count){
-      toast(count + (count===1?' document':' documents') + ' saved', 'success');
+      toast(count + (count===1?' document':' documents') + ' saved' + (shouldEncrypt?' (encrypted)':''), 'success');
       await loadFromLibrary();
     }
   }
@@ -2218,19 +2395,39 @@
       }
       await writeFilesToFolder(files);
     } else {
+      if(state.documentsEncrypted && !state.vaultKey){
+        toast('Unlock your vault (🔑 Passwords) before adding new documents — they need the vault key to encrypt', 'error');
+        return;
+      }
       await writeFilesToLibrary(files);
     }
   }
 
   /* ============ OPEN / SHARE / DELETE ============ */
+  function documentStorageFields(f){
+    if(f.encrypted){
+      return {encrypted:true, iv:f.iv, cipherData:f.cipherData, mimeType:f.mimeType||''};
+    }
+    return {encrypted:false, blob:f.blob};
+  }
+
   async function getBlobFor(fileMeta){
     if(fileMeta.kind === 'fs'){
       return await fileMeta.handle.getFile();
+    }
+    if(fileMeta.encrypted){
+      if(!state.vaultKey) throw new Error('vault-locked');
+      const buf = await vaultDecryptBytes(state.vaultKey, fileMeta.iv, fileMeta.cipherData);
+      return new Blob([buf], {type: fileMeta.mimeType || ''});
     }
     return fileMeta.blob;
   }
 
   async function openDocument(fileMeta){
+    if(fileMeta.encrypted && !state.vaultKey){
+      toast('Unlock your vault (🔑 Passwords) to open encrypted documents', 'error');
+      return;
+    }
     try{
       const blob = await getBlobFor(fileMeta);
       const url = URL.createObjectURL(blob);
@@ -2249,6 +2446,10 @@
   }
 
   async function shareDocument(fileMeta){
+    if(fileMeta.encrypted && !state.vaultKey){
+      toast('Unlock your vault (🔑 Passwords) to share encrypted documents', 'error');
+      return;
+    }
     try{
       const blob = await getBlobFor(fileMeta);
       const file = new File([blob], fileMeta.name, {type: blob.type || ''});
@@ -2272,7 +2473,7 @@
         await idbPut('fsOrder', {id: fsOrderKey(fileMeta.name), order: fileMeta.order, important: fileMeta.important, folderId: fileMeta.folderId||null, expiryDate: fileMeta.expiryDate||null, category: fileMeta.category||null, deletedAt: fileMeta.deletedAt});
         await loadFromFolder();
       } else {
-        await idbPut('documents', {id:fileMeta.id, name:fileMeta.name, size:fileMeta.size, modified:fileMeta.modified, order:fileMeta.order, important:fileMeta.important, folderId:fileMeta.folderId||null, expiryDate:fileMeta.expiryDate||null, category:fileMeta.category||null, deletedAt:fileMeta.deletedAt, blob:fileMeta.blob});
+        await idbPut('documents', {id:fileMeta.id, name:fileMeta.name, size:fileMeta.size, modified:fileMeta.modified, order:fileMeta.order, important:fileMeta.important, folderId:fileMeta.folderId||null, expiryDate:fileMeta.expiryDate||null, category:fileMeta.category||null, deletedAt:fileMeta.deletedAt, ...documentStorageFields(fileMeta)});
         await loadFromLibrary();
       }
       toast('Moved to Trash — recoverable for 30 days');
@@ -2289,7 +2490,7 @@
         await idbPut('fsOrder', {id: fsOrderKey(fileMeta.name), order: fileMeta.order, important: fileMeta.important, folderId: fileMeta.folderId||null, expiryDate: fileMeta.expiryDate||null, category: fileMeta.category||null, deletedAt: null});
         await loadFromFolder();
       } else {
-        await idbPut('documents', {id:fileMeta.id, name:fileMeta.name, size:fileMeta.size, modified:fileMeta.modified, order:fileMeta.order, important:fileMeta.important, folderId:fileMeta.folderId||null, expiryDate:fileMeta.expiryDate||null, category:fileMeta.category||null, deletedAt:null, blob:fileMeta.blob});
+        await idbPut('documents', {id:fileMeta.id, name:fileMeta.name, size:fileMeta.size, modified:fileMeta.modified, order:fileMeta.order, important:fileMeta.important, folderId:fileMeta.folderId||null, expiryDate:fileMeta.expiryDate||null, category:fileMeta.category||null, deletedAt:null, ...documentStorageFields(fileMeta)});
         await loadFromLibrary();
       }
       toast('Restored ' + fileMeta.name, 'success');
@@ -2332,7 +2533,7 @@
       if(fileMeta.kind === 'lib'){
         await idbPut('documents', {
           id: fileMeta.id, name: newName, size: fileMeta.size,
-          modified: fileMeta.modified, order: fileMeta.order, important: fileMeta.important, folderId:fileMeta.folderId||null, expiryDate:fileMeta.expiryDate||null, category:fileMeta.category||null, deletedAt:fileMeta.deletedAt||null, blob: fileMeta.blob
+          modified: fileMeta.modified, order: fileMeta.order, important: fileMeta.important, folderId:fileMeta.folderId||null, expiryDate:fileMeta.expiryDate||null, category:fileMeta.category||null, deletedAt:fileMeta.deletedAt||null, ...documentStorageFields(fileMeta)
         });
         await loadFromLibrary();
       } else {
@@ -2369,8 +2570,8 @@
     const tmp = a.order; a.order = b.order; b.order = tmp;
     try{
       if(a.kind === 'lib'){
-        await idbPut('documents', {id:a.id, name:a.name, size:a.size, modified:a.modified, order:a.order, important:a.important, folderId:a.folderId||null, expiryDate:a.expiryDate||null, category:a.category||null, deletedAt:a.deletedAt||null, blob:a.blob});
-        await idbPut('documents', {id:b.id, name:b.name, size:b.size, modified:b.modified, order:b.order, important:b.important, folderId:b.folderId||null, expiryDate:b.expiryDate||null, category:b.category||null, deletedAt:b.deletedAt||null, blob:b.blob});
+        await idbPut('documents', {id:a.id, name:a.name, size:a.size, modified:a.modified, order:a.order, important:a.important, folderId:a.folderId||null, expiryDate:a.expiryDate||null, category:a.category||null, deletedAt:a.deletedAt||null, ...documentStorageFields(a)});
+        await idbPut('documents', {id:b.id, name:b.name, size:b.size, modified:b.modified, order:b.order, important:b.important, folderId:b.folderId||null, expiryDate:b.expiryDate||null, category:b.category||null, deletedAt:b.deletedAt||null, ...documentStorageFields(b)});
       } else {
         await idbPut('fsOrder', {id: fsOrderKey(a.name), order: a.order, important: a.important, folderId:a.folderId||null, expiryDate:a.expiryDate||null, category:a.category||null, deletedAt:a.deletedAt||null});
         await idbPut('fsOrder', {id: fsOrderKey(b.name), order: b.order, important: b.important, folderId:b.folderId||null, expiryDate:b.expiryDate||null, category:b.category||null, deletedAt:b.deletedAt||null});
@@ -2463,7 +2664,7 @@
         if(!f || f.order === i) continue;
         f.order = i;
         if(f.kind === 'lib'){
-          await idbPut('documents', {id:f.id, name:f.name, size:f.size, modified:f.modified, order:f.order, important:f.important, folderId:f.folderId||null, expiryDate:f.expiryDate||null, category:f.category||null, deletedAt:f.deletedAt||null, blob:f.blob});
+          await idbPut('documents', {id:f.id, name:f.name, size:f.size, modified:f.modified, order:f.order, important:f.important, folderId:f.folderId||null, expiryDate:f.expiryDate||null, category:f.category||null, deletedAt:f.deletedAt||null, ...documentStorageFields(f)});
         } else {
           await idbPut('fsOrder', {id: fsOrderKey(f.name), order:f.order, important:f.important, folderId:f.folderId||null, expiryDate:f.expiryDate||null, category:f.category||null, deletedAt:f.deletedAt||null});
         }
@@ -2484,7 +2685,7 @@
       if(fileMeta.kind === 'lib'){
         await idbPut('documents', {
           id: fileMeta.id, name: fileMeta.name, size: fileMeta.size,
-          modified: fileMeta.modified, order: fileMeta.order, important: next, folderId:fileMeta.folderId||null, expiryDate:fileMeta.expiryDate||null, category:fileMeta.category||null, deletedAt:fileMeta.deletedAt||null, blob: fileMeta.blob
+          modified: fileMeta.modified, order: fileMeta.order, important: next, folderId:fileMeta.folderId||null, expiryDate:fileMeta.expiryDate||null, category:fileMeta.category||null, deletedAt:fileMeta.deletedAt||null, ...documentStorageFields(fileMeta)
         });
       } else {
         await idbPut('fsOrder', {id: fsOrderKey(fileMeta.name), order: fileMeta.order, important: next, folderId:fileMeta.folderId||null, expiryDate:fileMeta.expiryDate||null, category:fileMeta.category||null, deletedAt:fileMeta.deletedAt||null});
@@ -2541,7 +2742,7 @@
       for(const f of affected){
         f.folderId = null;
         if(f.kind === 'lib'){
-          await idbPut('documents', {id:f.id, name:f.name, size:f.size, modified:f.modified, order:f.order, important:f.important, folderId:null, expiryDate:f.expiryDate||null, category:f.category||null, deletedAt:f.deletedAt||null, blob:f.blob});
+          await idbPut('documents', {id:f.id, name:f.name, size:f.size, modified:f.modified, order:f.order, important:f.important, folderId:null, expiryDate:f.expiryDate||null, category:f.category||null, deletedAt:f.deletedAt||null, ...documentStorageFields(f)});
         } else {
           await idbPut('fsOrder', {id: fsOrderKey(f.name), order:f.order, important:f.important, folderId:null, expiryDate:f.expiryDate||null, category:f.category||null, deletedAt:f.deletedAt||null});
         }
@@ -2599,7 +2800,7 @@
       for(const f of affected){
         f.category = null;
         if(f.kind === 'lib'){
-          await idbPut('documents', {id:f.id, name:f.name, size:f.size, modified:f.modified, order:f.order, important:f.important, folderId:f.folderId||null, expiryDate:f.expiryDate||null, category:null, deletedAt:null, blob:f.blob});
+          await idbPut('documents', {id:f.id, name:f.name, size:f.size, modified:f.modified, order:f.order, important:f.important, folderId:f.folderId||null, expiryDate:f.expiryDate||null, category:null, deletedAt:null, ...documentStorageFields(f)});
         } else {
           await idbPut('fsOrder', {id: fsOrderKey(f.name), order:f.order, important:f.important, folderId:f.folderId||null, expiryDate:f.expiryDate||null, category:null, deletedAt:null});
         }
@@ -2661,7 +2862,7 @@
       if(fileMeta.kind === 'lib'){
         await idbPut('documents', {
           id: fileMeta.id, name: fileMeta.name, size: fileMeta.size, modified: fileMeta.modified,
-          order: fileMeta.order, important: fileMeta.important, folderId:fileMeta.folderId, expiryDate:fileMeta.expiryDate||null, category:fileMeta.category||null, deletedAt:fileMeta.deletedAt||null, blob: fileMeta.blob
+          order: fileMeta.order, important: fileMeta.important, folderId:fileMeta.folderId, expiryDate:fileMeta.expiryDate||null, category:fileMeta.category||null, deletedAt:fileMeta.deletedAt||null, ...documentStorageFields(fileMeta)
         });
       } else {
         await idbPut('fsOrder', {id: fsOrderKey(fileMeta.name), order: fileMeta.order, important: fileMeta.important, folderId:fileMeta.folderId, expiryDate:fileMeta.expiryDate||null, category:fileMeta.category||null, deletedAt:fileMeta.deletedAt||null});
@@ -2679,7 +2880,7 @@
       if(fileMeta.kind === 'lib'){
         await idbPut('documents', {
           id: fileMeta.id, name: fileMeta.name, size: fileMeta.size, modified: fileMeta.modified,
-          order: fileMeta.order, important: fileMeta.important, folderId: fileMeta.folderId||null, expiryDate:fileMeta.expiryDate, category:fileMeta.category||null, deletedAt:fileMeta.deletedAt||null, blob: fileMeta.blob
+          order: fileMeta.order, important: fileMeta.important, folderId: fileMeta.folderId||null, expiryDate:fileMeta.expiryDate, category:fileMeta.category||null, deletedAt:fileMeta.deletedAt||null, ...documentStorageFields(fileMeta)
         });
       } else {
         await idbPut('fsOrder', {id: fsOrderKey(fileMeta.name), order: fileMeta.order, important: fileMeta.important, folderId: fileMeta.folderId||null, expiryDate:fileMeta.expiryDate, category:fileMeta.category||null, deletedAt:fileMeta.deletedAt||null});
@@ -2698,7 +2899,7 @@
         await idbPut('documents', {
           id: fileMeta.id, name: fileMeta.name, size: fileMeta.size, modified: fileMeta.modified,
           order: fileMeta.order, important: fileMeta.important, folderId: fileMeta.folderId||null,
-          expiryDate: fileMeta.expiryDate||null, category:fileMeta.category, deletedAt:fileMeta.deletedAt||null, blob: fileMeta.blob
+          expiryDate: fileMeta.expiryDate||null, category:fileMeta.category, deletedAt:fileMeta.deletedAt||null, ...documentStorageFields(fileMeta)
         });
       } else {
         await idbPut('fsOrder', {id: fsOrderKey(fileMeta.name), order: fileMeta.order, important: fileMeta.important, folderId: fileMeta.folderId||null, expiryDate: fileMeta.expiryDate||null, category:fileMeta.category, deletedAt:fileMeta.deletedAt||null});
@@ -2800,7 +3001,7 @@
         if(!f || f.important) continue;
         f.important = true;
         if(f.kind === 'lib'){
-          await idbPut('documents', {id:f.id, name:f.name, size:f.size, modified:f.modified, order:f.order, important:true, folderId:f.folderId||null, expiryDate:f.expiryDate||null, category:f.category||null, deletedAt:f.deletedAt||null, blob:f.blob});
+          await idbPut('documents', {id:f.id, name:f.name, size:f.size, modified:f.modified, order:f.order, important:true, folderId:f.folderId||null, expiryDate:f.expiryDate||null, category:f.category||null, deletedAt:f.deletedAt||null, ...documentStorageFields(f)});
         } else {
           await idbPut('fsOrder', {id: fsOrderKey(f.name), order:f.order, important:true, folderId:f.folderId||null, expiryDate:f.expiryDate||null, category:f.category||null, deletedAt:f.deletedAt||null});
         }
@@ -2847,7 +3048,7 @@
         if(f.kind === 'fs'){
           await idbPut('fsOrder', {id: fsOrderKey(f.name), order: f.order, important: f.important, folderId: f.folderId||null, expiryDate: f.expiryDate||null, category: f.category||null, deletedAt: now});
         } else {
-          await idbPut('documents', {id:f.id, name:f.name, size:f.size, modified:f.modified, order:f.order, important:f.important, folderId:f.folderId||null, expiryDate:f.expiryDate||null, category:f.category||null, deletedAt: now, blob:f.blob});
+          await idbPut('documents', {id:f.id, name:f.name, size:f.size, modified:f.modified, order:f.order, important:f.important, folderId:f.folderId||null, expiryDate:f.expiryDate||null, category:f.category||null, deletedAt: now, ...documentStorageFields(f)});
         }
       }
       toast(ids.length + ' document' + (ids.length===1?'':'s') + ' moved to Trash', 'success');
@@ -2867,7 +3068,7 @@
         if(!f) continue;
         f.folderId = folderId || null;
         if(f.kind === 'lib'){
-          await idbPut('documents', {id:f.id, name:f.name, size:f.size, modified:f.modified, order:f.order, important:f.important, folderId:f.folderId, expiryDate:f.expiryDate||null, category:f.category||null, deletedAt:f.deletedAt||null, blob:f.blob});
+          await idbPut('documents', {id:f.id, name:f.name, size:f.size, modified:f.modified, order:f.order, important:f.important, folderId:f.folderId, expiryDate:f.expiryDate||null, category:f.category||null, deletedAt:f.deletedAt||null, ...documentStorageFields(f)});
         } else {
           await idbPut('fsOrder', {id: fsOrderKey(f.name), order:f.order, important:f.important, folderId:f.folderId, expiryDate:f.expiryDate||null, category:f.category||null, deletedAt:f.deletedAt||null});
         }
@@ -3576,7 +3777,9 @@
       if(e.key === 'Enter') els.recoveryModalSave.click();
     });
 
+    els.docEncryptToggleBtn.addEventListener('click', toggleDocumentEncryption);
     els.exportBackupBtn.addEventListener('click', exportBackup);
+    els.shareBackupBtn.addEventListener('click', shareBackup);
     els.importBackupBtn.addEventListener('click', () => els.backupFileInput.click());
     els.backupFileInput.addEventListener('change', (e) => {
       const file = e.target.files[0];
