@@ -1081,7 +1081,8 @@
     passwords: [],
     passwordSearch: '',
     editingPasswordId: null,
-    documentsEncrypted: false
+    documentsEncrypted: false,
+    pdfTextIndex: new Map()
   };
 
   const $ = (sel) => document.querySelector(sel);
@@ -1226,12 +1227,29 @@
       history.back(); // triggers popstate below, which actually closes it
     }
   }
+
+  /* ---- double-back-to-exit: at the base level (no popup open), the first
+     back press just warns instead of leaving immediately; a second press
+     within 2 seconds actually exits ---- */
+  let lastExitPressAt = 0;
+  function armExitGuard(){
+    history.pushState({docketExitGuard:true}, '');
+  }
+
   window.addEventListener('popstate', () => {
     if(activeOverlayClose){
       const fn = activeOverlayClose;
       activeOverlayClose = null;
       fn();
+      return;
     }
+    const now = Date.now();
+    if(now - lastExitPressAt < 2000){
+      return; // second press in time — let this back navigation actually go through
+    }
+    lastExitPressAt = now;
+    toast('Press back again to exit');
+    armExitGuard();
   });
 
   let objectUrls = [];
@@ -1317,6 +1335,51 @@
     }
   }
 
+  /* ============ PDF TEXT SEARCH (background indexing, cached in IndexedDB) ============ */
+  async function loadPdfTextIndex(){
+    const records = await idbGetAll('pdfText').catch(()=>[]);
+    state.pdfTextIndex = new Map(records.map(r => [r.id, r.text]));
+  }
+
+  async function indexPdfText(f){
+    if(f.ext !== 'pdf' || f.deletedAt || state.pdfTextIndex.has(f.id)) return;
+    if(f.encrypted && !state.vaultKey) return; // can't read the content without unlocking — try again later
+    try{
+      const pdfjsLib = await ensurePdfJs();
+      const blob = await getBlobFor(f);
+      const buf = await blob.arrayBuffer();
+      const doc = await pdfjsLib.getDocument({data: buf}).promise;
+      let text = '';
+      const pageCount = Math.min(doc.numPages, 40); // cap for very long PDFs, keeps indexing quick
+      for(let i = 1; i <= pageCount; i++){
+        const page = await doc.getPage(i);
+        const content = await page.getTextContent();
+        text += ' ' + content.items.map(it => it.str).join(' ');
+      }
+      text = text.toLowerCase().slice(0, 50000); // cap stored size per document
+      await idbPut('pdfText', {id: f.id, text});
+      state.pdfTextIndex.set(f.id, text);
+    }catch(err){
+      // couldn't extract (scanned/image-only PDF, corrupt file, offline for the pdf.js CDN, etc.)
+      // — leave it unindexed rather than retrying every single render
+      state.pdfTextIndex.set(f.id, '');
+    }
+  }
+
+  let pdfIndexingRunning = false;
+  async function indexAllPdfsInBackground(){
+    if(pdfIndexingRunning) return;
+    pdfIndexingRunning = true;
+    try{
+      const pdfs = state.files.filter(f => f.ext === 'pdf' && !f.deletedAt && !state.pdfTextIndex.has(f.id));
+      for(const f of pdfs){
+        await indexPdfText(f);
+      }
+    } finally {
+      pdfIndexingRunning = false;
+    }
+  }
+
   function extOf(name){ const m = /\.([a-zA-Z0-9]+)$/.exec(name); return m ? m[1].toLowerCase() : ''; }
 
   /* ============ INDEXEDDB ============ */
@@ -1324,7 +1387,7 @@
   function openDB(){
     if(dbPromise) return dbPromise;
     dbPromise = new Promise((resolve, reject) => {
-      const req = indexedDB.open('docket-db', 5);
+      const req = indexedDB.open('docket-db', 6);
       req.onupgradeneeded = (e) => {
         const db = e.target.result;
         if(!db.objectStoreNames.contains('settings')) db.createObjectStore('settings', {keyPath:'key'});
@@ -1333,6 +1396,7 @@
         if(!db.objectStoreNames.contains('folders')) db.createObjectStore('folders', {keyPath:'id'});
         if(!db.objectStoreNames.contains('categories')) db.createObjectStore('categories', {keyPath:'id'});
         if(!db.objectStoreNames.contains('passwords')) db.createObjectStore('passwords', {keyPath:'id'});
+        if(!db.objectStoreNames.contains('pdfText')) db.createObjectStore('pdfText', {keyPath:'id'});
       };
       req.onblocked = () => {
         toast('Please close any other open Docket tabs, then reload this page', 'error');
@@ -1396,6 +1460,7 @@
   /* ============ INIT ============ */
   async function init(){
     bindEvents();
+    armExitGuard();
     const watchdog = setTimeout(() => {
       toast('Taking longer than usual — try closing other Docket tabs and reloading', 'error');
     }, 4000);
@@ -1457,8 +1522,10 @@
       await loadFromLibrary();
     }
     await purgeExpiredTrash();
+    await loadPdfTextIndex();
     renderStatus();
     checkBackupReminder();
+    indexAllPdfsInBackground();
   }
 
   /* ============ PASSWORD VAULT (real AES-GCM encryption, own master password) ============ */
@@ -1520,6 +1587,7 @@
     state.vaultSetup = true;
     state.vaultUnlocked = true;
     state.vaultKey = key;
+    indexAllPdfsInBackground();
   }
 
   async function unlockVault(password){
@@ -1533,6 +1601,7 @@
       if(check && check.check === 'docket-vault-ok'){
         state.vaultKey = key;
         state.vaultUnlocked = true;
+        indexAllPdfsInBackground();
         return true;
       }
       return false;
@@ -2346,6 +2415,7 @@
     if(count){
       toast(count + (count===1?' document':' documents') + ' saved', 'success');
       await loadFromFolder();
+      indexAllPdfsInBackground();
     }
   }
 
@@ -2407,6 +2477,7 @@
     if(count){
       toast(count + (count===1?' document':' documents') + ' saved' + (shouldEncrypt?' (encrypted)':''), 'success');
       await loadFromLibrary();
+      indexAllPdfsInBackground();
     }
   }
 
@@ -2557,6 +2628,8 @@
         await idbDelete('documents', fileMeta.id);
         await loadFromLibrary();
       }
+      await idbDelete('pdfText', fileMeta.id).catch(()=>{});
+      state.pdfTextIndex.delete(fileMeta.id);
       if(!skipConfirm){ toast('Permanently deleted', 'success'); closeDrawer(); }
     }catch(err){
       if(!skipConfirm) toast('Could not delete ' + fileMeta.name, 'error');
@@ -3234,7 +3307,10 @@
     }
     if(state.search){
       const q = state.search.toLowerCase();
-      list = list.filter(f => f.name.toLowerCase().includes(q));
+      list = list.filter(f =>
+        f.name.toLowerCase().includes(q) ||
+        (f.ext === 'pdf' && (state.pdfTextIndex.get(f.id) || '').includes(q))
+      );
     }
     if(state.sortBy === 'custom'){
       list.sort((a,b) => (a.order||0) - (b.order||0));
