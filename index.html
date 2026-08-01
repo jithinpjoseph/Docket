@@ -666,6 +666,27 @@
     border:1px solid rgba(210,102,90,0.3); border-radius:8px; padding:10px 12px; line-height:1.5;
   }
 
+  .vault-tabs{
+    display:flex; align-items:center; gap:8px; padding:14px 24px 0;
+  }
+  .vault-tab-btn{
+    background:var(--bg-elevated); border:1px solid var(--border); color:var(--text-dim);
+    padding:9px 16px; border-radius:20px; font-size:13px; font-weight:600;
+  }
+  .vault-tab-btn.active{border-color:var(--kraft); color:var(--text); background:rgba(200,155,92,0.12);}
+  .vault-tabs .btn-status{margin-left:auto;}
+  #passwordsTabContent, #secureNotesTabContent, #notesSection{padding:0 24px 60px;}
+  #notesSection .toolbar, #passwordsTabContent .toolbar, #secureNotesTabContent .toolbar{padding:14px 0;}
+
+  .note-row{
+    background:var(--card); border:1px solid var(--border); border-radius:8px;
+    padding:12px 14px; margin-bottom:10px; cursor:pointer;
+  }
+  .note-row:hover{background:var(--card-hover);}
+  .note-row-title{font-size:14px; font-weight:600; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .note-row-snippet{font-size:12px; color:var(--text-faint); margin-top:3px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;}
+  .note-row-date{font-size:10.5px; color:var(--text-faint); font-family:var(--mono); margin-top:6px;}
+
   .pw-row{
     display:flex; align-items:center; gap:12px; background:var(--card); border:1px solid var(--border);
     border-radius:8px; padding:12px 14px; margin-bottom:10px; cursor:pointer;
@@ -748,6 +769,9 @@
       <input id="searchInput" type="text" placeholder="Search documents…" autocomplete="off">
     </div>
     <div class="topbar-actions">
+      <button id="notesNavBtn" class="btn-status" title="Notes" aria-label="Notes">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2Z"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+      </button>
       <button id="passwordsNavBtn" class="btn-status" title="Passwords" aria-label="Passwords">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
       </button>
@@ -759,7 +783,7 @@
     </div>
   </header>
 
-  <div class="toolbar">
+  <div class="toolbar" id="mainToolbar">
     <div class="toolbar-left">
       <span id="fileCount">0 documents</span>
       <div id="storageWrap" style="display:none; align-items:center; gap:8px;">
@@ -826,28 +850,89 @@
       <input type="password" id="vaultPasswordConfirmInput" placeholder="Confirm master password" autocomplete="off" hidden>
       <button class="btn-primary" id="vaultUnlockBtn">Create Vault</button>
       <button class="lock-link" id="vaultForgotBtn" hidden>Forgot master password?</button>
-      <p class="vault-warning" id="vaultWarning" hidden>There is no way to recover a forgotten master password — it's the actual encryption key. If you lose it, your saved passwords cannot be decrypted, by design. Write it down somewhere safe.</p>
+      <p class="vault-warning" id="vaultWarning" hidden>There is no way to recover a forgotten master password — it's the actual encryption key. If you lose it, your saved passwords (and secure notes) cannot be decrypted, by design. Write it down somewhere safe.</p>
     </div>
 
     <div id="vaultUnlockedArea" hidden>
-      <div class="toolbar">
-        <div class="search-wrap" style="flex:1 1 auto;">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input id="passwordSearchInput" type="text" placeholder="Search passwords…" autocomplete="off">
-        </div>
-        <div class="toolbar-right">
-          <button class="btn-status" id="lockVaultBtn" title="Lock vault">🔒 Lock</button>
-          <button class="btn-primary" id="addPasswordBtn">+ Add Password</button>
-        </div>
+      <div class="vault-tabs">
+        <button class="vault-tab-btn active" id="vaultTabPasswordsBtn">🔑 Passwords</button>
+        <button class="vault-tab-btn" id="vaultTabNotesBtn">📝 Secure Notes</button>
+        <button class="btn-status" id="lockVaultBtn" title="Lock vault">🔒 Lock</button>
       </div>
-      <div id="passwordEmptyState" class="vault-gate" hidden>
-        <div class="tab-icon">🔑</div>
-        <h2>No passwords saved yet</h2>
-        <p>Tap "+ Add Password" to save your first one.</p>
+
+      <div id="passwordsTabContent">
+        <div class="toolbar">
+          <div class="search-wrap" style="flex:1 1 auto;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input id="passwordSearchInput" type="text" placeholder="Search passwords…" autocomplete="off">
+          </div>
+          <div class="toolbar-right">
+            <button class="btn-primary" id="addPasswordBtn">+ Add Password</button>
+          </div>
+        </div>
+        <div id="passwordEmptyState" class="vault-gate" hidden>
+          <div class="tab-icon">🔑</div>
+          <h2>No passwords saved yet</h2>
+          <p>Tap "+ Add Password" to save your first one.</p>
+        </div>
+        <div id="passwordList"></div>
       </div>
-      <div id="passwordList"></div>
+
+      <div id="secureNotesTabContent" hidden>
+        <div class="toolbar">
+          <div class="search-wrap" style="flex:1 1 auto;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input id="secureNoteSearchInput" type="text" placeholder="Search secure notes…" autocomplete="off">
+          </div>
+          <div class="toolbar-right">
+            <button class="btn-primary" id="addSecureNoteBtn">+ New Note</button>
+          </div>
+        </div>
+        <div id="secureNoteEmptyState" class="vault-gate" hidden>
+          <div class="tab-icon">📝</div>
+          <h2>No secure notes yet</h2>
+          <p>Tap "+ New Note" to write your first one — encrypted the same way as your passwords.</p>
+        </div>
+        <div id="secureNoteList"></div>
+      </div>
     </div>
   </section>
+
+  <section id="notesSection" hidden>
+    <div class="toolbar">
+      <div class="search-wrap" style="flex:1 1 auto;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input id="quickNoteSearchInput" type="text" placeholder="Search notes…" autocomplete="off">
+      </div>
+      <div class="toolbar-right">
+        <button class="btn-primary" id="addQuickNoteBtn">+ New Note</button>
+      </div>
+    </div>
+    <div id="quickNoteEmptyState" class="vault-gate" hidden>
+      <div class="tab-icon">📝</div>
+      <h2>No notes yet</h2>
+      <p>Quick, unencrypted notes for everyday jotting — tap "+ New Note" to start.</p>
+    </div>
+    <div id="quickNoteList"></div>
+  </section>
+
+  <div class="modal-overlay" id="noteEditorModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="noteEditorTitle">New Note</h3>
+        <button class="drawer-close" id="noteEditorClose" aria-label="Cancel">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="text" id="noteTitleInput" placeholder="Title" style="width:100%; background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:10px 12px; color:var(--text); font-size:14px; font-weight:600; margin-bottom:10px;">
+        <textarea id="noteContentInput" rows="10" placeholder="Write your note…" style="width:100%; background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:10px 12px; color:var(--text); font-size:13.5px; font-family:var(--sans); resize:vertical;"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button class="danger" id="noteDeleteBtn" hidden>Delete</button>
+        <button id="noteEditorCancel">Cancel</button>
+        <button class="primary" id="noteEditorSave">Save</button>
+      </div>
+    </div>
+  </div>
 
   <aside class="drawer" id="previewDrawer">
     <div class="drawer-header">
@@ -1082,7 +1167,14 @@
     passwordSearch: '',
     editingPasswordId: null,
     documentsEncrypted: false,
-    pdfTextIndex: new Map()
+    pdfTextIndex: new Map(),
+    quickNotes: [],
+    quickNoteSearch: '',
+    editingQuickNoteId: null,
+    secureNotes: [],
+    secureNoteSearch: '',
+    editingSecureNoteId: null,
+    vaultTab: 'passwords'
   };
 
   const $ = (sel) => document.querySelector(sel);
@@ -1176,6 +1268,28 @@
     textPromptClose: $('#textPromptClose'),
     textPromptCancel: $('#textPromptCancel'),
     textPromptSave: $('#textPromptSave'),
+    notesNavBtn: $('#notesNavBtn'),
+    notesSection: $('#notesSection'),
+    quickNoteSearchInput: $('#quickNoteSearchInput'),
+    addQuickNoteBtn: $('#addQuickNoteBtn'),
+    quickNoteEmptyState: $('#quickNoteEmptyState'),
+    quickNoteList: $('#quickNoteList'),
+    vaultTabPasswordsBtn: $('#vaultTabPasswordsBtn'),
+    vaultTabNotesBtn: $('#vaultTabNotesBtn'),
+    passwordsTabContent: $('#passwordsTabContent'),
+    secureNotesTabContent: $('#secureNotesTabContent'),
+    secureNoteSearchInput: $('#secureNoteSearchInput'),
+    addSecureNoteBtn: $('#addSecureNoteBtn'),
+    secureNoteEmptyState: $('#secureNoteEmptyState'),
+    secureNoteList: $('#secureNoteList'),
+    noteEditorModal: $('#noteEditorModal'),
+    noteEditorTitle: $('#noteEditorTitle'),
+    noteTitleInput: $('#noteTitleInput'),
+    noteContentInput: $('#noteContentInput'),
+    noteDeleteBtn: $('#noteDeleteBtn'),
+    noteEditorCancel: $('#noteEditorCancel'),
+    noteEditorClose: $('#noteEditorClose'),
+    noteEditorSave: $('#noteEditorSave'),
     passwordsNavBtn: $('#passwordsNavBtn'),
     passwordsSection: $('#passwordsSection'),
     vaultGate: $('#vaultGate'),
@@ -1387,7 +1501,7 @@
   function openDB(){
     if(dbPromise) return dbPromise;
     dbPromise = new Promise((resolve, reject) => {
-      const req = indexedDB.open('docket-db', 6);
+      const req = indexedDB.open('docket-db', 7);
       req.onupgradeneeded = (e) => {
         const db = e.target.result;
         if(!db.objectStoreNames.contains('settings')) db.createObjectStore('settings', {keyPath:'key'});
@@ -1397,6 +1511,8 @@
         if(!db.objectStoreNames.contains('categories')) db.createObjectStore('categories', {keyPath:'id'});
         if(!db.objectStoreNames.contains('passwords')) db.createObjectStore('passwords', {keyPath:'id'});
         if(!db.objectStoreNames.contains('pdfText')) db.createObjectStore('pdfText', {keyPath:'id'});
+        if(!db.objectStoreNames.contains('quickNotes')) db.createObjectStore('quickNotes', {keyPath:'id'});
+        if(!db.objectStoreNames.contains('secureNotes')) db.createObjectStore('secureNotes', {keyPath:'id'});
       };
       req.onblocked = () => {
         toast('Please close any other open Docket tabs, then reload this page', 'error');
@@ -1523,6 +1639,7 @@
     }
     await purgeExpiredTrash();
     await loadPdfTextIndex();
+    await loadQuickNotes();
     renderStatus();
     checkBackupReminder();
     indexAllPdfsInBackground();
@@ -1614,6 +1731,7 @@
     state.vaultKey = null;
     state.vaultUnlocked = false;
     state.passwords = [];
+    state.secureNotes = [];
     renderVaultGate();
   }
 
@@ -1661,16 +1779,21 @@
   function switchSection(name){
     state.section = name;
     const inPasswords = name === 'passwords';
+    const inNotes = name === 'notes';
+    const inDocuments = name === 'documents';
     els.passwordsSection.hidden = !inPasswords;
-    document.querySelector('main').hidden = inPasswords;
-    els.folderBar.hidden = inPasswords;
-    els.categoryBar.hidden = inPasswords;
-    document.querySelector('.toolbar').hidden = inPasswords;
-    els.searchInput.parentElement.hidden = inPasswords;
-    els.addBtn.hidden = inPasswords;
-    els.connectBtn.hidden = inPasswords;
+    els.notesSection.hidden = !inNotes;
+    document.querySelector('main').hidden = !inDocuments;
+    els.folderBar.hidden = !inDocuments;
+    els.categoryBar.hidden = !inDocuments;
+    document.getElementById('mainToolbar').hidden = !inDocuments;
+    els.searchInput.parentElement.hidden = !inDocuments;
+    els.addBtn.hidden = !inDocuments;
+    els.connectBtn.hidden = !inDocuments;
     els.passwordsNavBtn.classList.toggle('connected', inPasswords);
+    els.notesNavBtn.classList.toggle('connected', inNotes);
     if(inPasswords) renderVaultGate();
+    if(inNotes) renderQuickNotesList();
   }
 
   function renderVaultGate(){
@@ -1678,6 +1801,7 @@
       els.vaultGate.hidden = true;
       els.vaultUnlockedArea.hidden = false;
       loadPasswordEntries();
+      loadSecureNotes();
       return;
     }
     els.vaultUnlockedArea.hidden = true;
@@ -1804,6 +1928,158 @@
     });
     toast('Password saved', 'success');
     closeRequestPasswordEntryModal();
+  }
+
+  /* ============ QUICK NOTES (plain, always accessible, no unlock needed) ============ */
+  async function loadQuickNotes(){
+    const records = await idbGetAll('quickNotes').catch(()=>[]);
+    state.quickNotes = records.sort((a,b) => (b.modified||0) - (a.modified||0));
+  }
+
+  async function saveQuickNote(id, title, content){
+    const noteId = id || ('note_' + crypto.randomUUID());
+    await idbPut('quickNotes', {id: noteId, title: title||'Untitled', content: content||'', modified: Date.now()});
+    await loadQuickNotes();
+  }
+
+  async function deleteQuickNote(id){
+    if(!confirm('Delete this note? This cannot be undone.')) return;
+    await idbDelete('quickNotes', id);
+    await loadQuickNotes();
+    renderQuickNotesList();
+    closeRequestNoteEditor();
+  }
+
+  function getFilteredQuickNotes(){
+    let list = state.quickNotes.slice();
+    if(state.quickNoteSearch){
+      const q = state.quickNoteSearch.toLowerCase();
+      list = list.filter(n => n.title.toLowerCase().includes(q) || n.content.toLowerCase().includes(q));
+    }
+    return list;
+  }
+
+  function noteSnippet(content){
+    const s = (content||'').replace(/\s+/g, ' ').trim();
+    return s.length > 120 ? s.slice(0,120) + '…' : s;
+  }
+
+  function renderQuickNotesList(){
+    const list = getFilteredQuickNotes();
+    els.quickNoteEmptyState.hidden = state.quickNotes.length > 0;
+    els.quickNoteList.innerHTML = '';
+    if(state.quickNotes.length === 0) return;
+    if(list.length === 0){
+      els.quickNoteList.innerHTML = '<div style="color:var(--text-faint); font-size:13px; padding:20px 4px; font-family:var(--mono);">No matches for "' + escapeHtml(state.quickNoteSearch) + '".</div>';
+      return;
+    }
+    list.forEach(n => {
+      const row = document.createElement('div');
+      row.className = 'note-row';
+      row.innerHTML = `
+        <div class="note-row-title">${escapeHtml(n.title||'Untitled')}</div>
+        <div class="note-row-snippet">${escapeHtml(noteSnippet(n.content))}</div>
+        <div class="note-row-date">${formatDate(n.modified)}</div>
+      `;
+      row.addEventListener('click', () => openNoteEditor('quick', n));
+      els.quickNoteList.appendChild(row);
+    });
+  }
+
+  /* ============ SECURE NOTES (encrypted with vault master password) ============ */
+  async function loadSecureNotes(){
+    if(!state.vaultKey) return;
+    const records = await idbGetAll('secureNotes').catch(()=>[]);
+    const notes = [];
+    for(const rec of records){
+      try{
+        const decrypted = await vaultDecrypt(state.vaultKey, rec.iv, rec.data);
+        notes.push({id: rec.id, title: rec.title, content: decrypted.content||'', modified: rec.modified||0});
+      }catch(err){ /* skip an entry that fails to decrypt rather than crash the list */ }
+    }
+    notes.sort((a,b) => (b.modified||0) - (a.modified||0));
+    state.secureNotes = notes;
+    renderSecureNotesList();
+  }
+
+  async function saveSecureNote(id, title, content){
+    if(!state.vaultKey) return;
+    const noteId = id || ('snote_' + crypto.randomUUID());
+    const enc = await vaultEncrypt(state.vaultKey, {content: content||''});
+    await idbPut('secureNotes', {id: noteId, title: title||'Untitled', modified: Date.now(), iv: enc.iv, data: enc.data});
+    await loadSecureNotes();
+  }
+
+  async function deleteSecureNote(id){
+    if(!confirm('Delete this secure note? This cannot be undone.')) return;
+    await idbDelete('secureNotes', id);
+    await loadSecureNotes();
+    closeRequestNoteEditor();
+  }
+
+  function getFilteredSecureNotes(){
+    let list = state.secureNotes.slice();
+    if(state.secureNoteSearch){
+      const q = state.secureNoteSearch.toLowerCase();
+      list = list.filter(n => n.title.toLowerCase().includes(q) || n.content.toLowerCase().includes(q));
+    }
+    return list;
+  }
+
+  function renderSecureNotesList(){
+    const list = getFilteredSecureNotes();
+    els.secureNoteEmptyState.hidden = state.secureNotes.length > 0;
+    els.secureNoteList.innerHTML = '';
+    if(state.secureNotes.length === 0) return;
+    if(list.length === 0){
+      els.secureNoteList.innerHTML = '<div style="color:var(--text-faint); font-size:13px; padding:20px 4px; font-family:var(--mono);">No matches for "' + escapeHtml(state.secureNoteSearch) + '".</div>';
+      return;
+    }
+    list.forEach(n => {
+      const row = document.createElement('div');
+      row.className = 'note-row';
+      row.innerHTML = `
+        <div class="note-row-title">${escapeHtml(n.title||'Untitled')}</div>
+        <div class="note-row-snippet">${escapeHtml(noteSnippet(n.content))}</div>
+        <div class="note-row-date">${formatDate(n.modified)}</div>
+      `;
+      row.addEventListener('click', () => openNoteEditor('secure', n));
+      els.secureNoteList.appendChild(row);
+    });
+  }
+
+  /* ---- shared note editor modal for both Quick and Secure notes ---- */
+  let noteEditorMode = 'quick';
+  function openNoteEditor(mode, note){
+    noteEditorMode = mode;
+    state.editingQuickNoteId = mode === 'quick' && note ? note.id : null;
+    state.editingSecureNoteId = mode === 'secure' && note ? note.id : null;
+    els.noteEditorTitle.textContent = note ? 'Edit Note' : 'New Note';
+    els.noteTitleInput.value = note ? note.title : '';
+    els.noteContentInput.value = note ? note.content : '';
+    els.noteDeleteBtn.hidden = !note;
+    els.noteEditorModal.classList.add('open');
+    openOverlay(closeRequestNoteEditor);
+    setTimeout(() => els.noteTitleInput.focus(), 60);
+  }
+  function closeRequestNoteEditor(){
+    els.noteEditorModal.classList.remove('open');
+    state.editingQuickNoteId = null;
+    state.editingSecureNoteId = null;
+  }
+
+  async function saveNoteFromModal(){
+    const title = els.noteTitleInput.value.trim();
+    const content = els.noteContentInput.value;
+    if(!title && !content){ toast('Write something before saving', 'error'); return; }
+    if(noteEditorMode === 'quick'){
+      await saveQuickNote(state.editingQuickNoteId, title, content);
+      renderQuickNotesList();
+    } else {
+      await saveSecureNote(state.editingSecureNoteId, title, content);
+    }
+    toast('Note saved', 'success');
+    closeRequestNoteEditor();
   }
 
   async function forgotVaultPassword(){
@@ -3828,12 +4104,49 @@
     els.passwordsNavBtn.addEventListener('click', () => {
       switchSection(state.section === 'passwords' ? 'documents' : 'passwords');
     });
+    els.notesNavBtn.addEventListener('click', () => {
+      switchSection(state.section === 'notes' ? 'documents' : 'notes');
+    });
     els.vaultUnlockBtn.addEventListener('click', handleVaultGateSubmit);
     els.vaultPasswordInput.addEventListener('keydown', (e) => { if(e.key === 'Enter') handleVaultGateSubmit(); });
     els.vaultPasswordConfirmInput.addEventListener('keydown', (e) => { if(e.key === 'Enter') handleVaultGateSubmit(); });
     els.vaultForgotBtn.addEventListener('click', forgotVaultPassword);
     els.lockVaultBtn.addEventListener('click', lockVault);
     els.addPasswordBtn.addEventListener('click', () => openPasswordEntryModal(null));
+
+    els.addQuickNoteBtn.addEventListener('click', () => openNoteEditor('quick', null));
+    els.quickNoteSearchInput.addEventListener('input', (e) => {
+      state.quickNoteSearch = e.target.value.trim();
+      renderQuickNotesList();
+    });
+    els.addSecureNoteBtn.addEventListener('click', () => openNoteEditor('secure', null));
+    els.secureNoteSearchInput.addEventListener('input', (e) => {
+      state.secureNoteSearch = e.target.value.trim();
+      renderSecureNotesList();
+    });
+    els.vaultTabPasswordsBtn.addEventListener('click', () => {
+      state.vaultTab = 'passwords';
+      els.vaultTabPasswordsBtn.classList.add('active');
+      els.vaultTabNotesBtn.classList.remove('active');
+      els.passwordsTabContent.hidden = false;
+      els.secureNotesTabContent.hidden = true;
+    });
+    els.vaultTabNotesBtn.addEventListener('click', () => {
+      state.vaultTab = 'notes';
+      els.vaultTabNotesBtn.classList.add('active');
+      els.vaultTabPasswordsBtn.classList.remove('active');
+      els.passwordsTabContent.hidden = true;
+      els.secureNotesTabContent.hidden = false;
+      renderSecureNotesList();
+    });
+    els.noteEditorClose.addEventListener('click', requestCloseOverlay);
+    els.noteEditorCancel.addEventListener('click', requestCloseOverlay);
+    els.noteEditorModal.addEventListener('click', (e) => { if(e.target === els.noteEditorModal) requestCloseOverlay(); });
+    els.noteEditorSave.addEventListener('click', saveNoteFromModal);
+    els.noteDeleteBtn.addEventListener('click', () => {
+      if(noteEditorMode === 'quick' && state.editingQuickNoteId) deleteQuickNote(state.editingQuickNoteId);
+      else if(noteEditorMode === 'secure' && state.editingSecureNoteId) deleteSecureNote(state.editingSecureNoteId);
+    });
     els.passwordSearchInput.addEventListener('input', (e) => {
       state.passwordSearch = e.target.value.trim();
       renderPasswordList();
@@ -3949,6 +4262,7 @@
       if(e.key==='Escape' && els.settingsModal.classList.contains('open')) requestCloseOverlay();
       if(e.key==='Escape' && els.recoveryModal.classList.contains('open')) requestCloseOverlay();
       if(e.key==='Escape' && els.passwordEntryModal.classList.contains('open')) requestCloseOverlay();
+      if(e.key==='Escape' && els.noteEditorModal.classList.contains('open')) requestCloseOverlay();
       if(e.key==='Escape' && state.selectMode) exitSelectMode();
     });
   }
