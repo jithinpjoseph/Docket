@@ -1577,6 +1577,17 @@
   async function init(){
     bindEvents();
     armExitGuard();
+    // Ask the browser to protect our IndexedDB from automatic eviction.
+    // Without this, storage is "best-effort": after long disuse or when the
+    // device runs low on space, Chrome may delete the whole database —
+    // documents, folders, passwords and PIN — with no warning.
+    state.storagePersisted = null;
+    if(navigator.storage && navigator.storage.persist){
+      try{
+        state.storagePersisted = await navigator.storage.persisted();
+        if(!state.storagePersisted) state.storagePersisted = await navigator.storage.persist();
+      }catch(e){ state.storagePersisted = null; }
+    }
     const watchdog = setTimeout(() => {
       toast('Taking longer than usual — try closing other Docket tabs and reloading', 'error');
     }, 4000);
@@ -1612,6 +1623,11 @@
         if(perm === 'granted'){
           await loadFromFolder();
         } else {
+          // Permission lapsed (normal after a browser restart). The files
+          // are still in the folder — show the last snapshot so this does
+          // not look like everything was deleted.
+          const snap = await idbGet('settings', 'fsSnapshot').catch(()=>null);
+          state.fsSnapshot = snap ? snap.value : null;
           state.files = [];
           renderStatus();
           renderEmpty();
@@ -2463,7 +2479,10 @@
     const ts = setting ? setting.value : null;
     const daysSince = ts ? Math.floor((Date.now() - ts) / 86400000) : Infinity;
     if(state.files.filter(f=>!f.deletedAt).length > 0 && daysSince >= 7){
-      toast('It\'s been ' + (ts ? daysSince + ' days' : 'a while') + ' since your last backup — worth doing one from Settings', 'error');
+      toast('It\'s been ' + (ts ? daysSince + ' days' : 'a while') + ' since your last backup — worth doing one from Settings'
+        + (state.mode === 'library' && state.storagePersisted === false
+            ? '. This browser has not granted protected storage, so it may clear Docket\'s data after long disuse — a backup file is your safety net.'
+            : ''), 'error');
     }
   }
 
@@ -2640,7 +2659,16 @@
         });
       }
     }catch(err){
-      toast('Could not read folder contents', 'error');
+      // Folder moved, renamed or deleted, or permission revoked mid-read.
+      // Say so plainly instead of showing an empty library.
+      state.permission = 'prompt';
+      const snap = await idbGet('settings', 'fsSnapshot').catch(()=>null);
+      state.fsSnapshot = snap ? snap.value : null;
+      state.files = [];
+      renderStatus();
+      renderAll();
+      toast('Could not read "' + state.folderName + '" — it may have been moved or renamed. Reconnect or pick it again; your files are not deleted.', 'error');
+      return;
     }
     // attach manual order + important flag, assigning defaults for any file seen for the first time
     let maxOrder = -1;
@@ -2671,6 +2699,14 @@
       }
     }
     state.files = files;
+    // Remember what was here, so a later permission lapse can reassure
+    // the user their documents still exist in the folder.
+    idbPut('settings', {key:'fsSnapshot', value:{
+      folder: state.folderName,
+      count: files.filter(f=>!f.deletedAt).length,
+      names: files.filter(f=>!f.deletedAt).slice(0,5).map(f=>f.name),
+      at: Date.now()
+    }}).catch(()=>{});
     renderAll();
   }
 
@@ -2765,7 +2801,10 @@
         const est = await navigator.storage.estimate();
         const pct = est.quota ? Math.min(100, (est.usage/est.quota)*100) : 0;
         els.storageFill.style.width = pct.toFixed(1) + '%';
-        els.storageText.textContent = formatBytes(est.usage||0) + ' used';
+        els.storageText.textContent = formatBytes(est.usage||0) + ' used'
+          + (state.storagePersisted === true ? ' · protected from auto-cleanup'
+             : state.storagePersisted === false ? ' · ⚠ browser may clear this after long disuse — keep a backup'
+             : '');
       }catch(e){
         els.storageWrap.style.display='none';
       }
@@ -3676,12 +3715,22 @@
       els.emptyTitle.textContent = 'Trash is empty';
       els.emptyText.textContent = 'Deleted documents show up here for 30 days before they\'re permanently removed.';
     } else if(state.mode === 'fs' && state.permission !== 'granted'){
-      els.emptyTitle.textContent = state.folderHandle ? 'Folder needs reconnecting' : 'Connect a folder to begin';
-      els.emptyText.textContent = state.folderHandle
-        ? 'Click "Reconnect folder" above to restore access, or add a document to pick a new one.'
-        : 'Docket saves straight to a real folder on your computer, and reads from it every time you return.';
+      els.emptyTitle.textContent = state.folderHandle ? 'Your folder needs reconnecting' : 'Connect a folder to begin';
+      if(state.folderHandle){
+        const snap = state.fsSnapshot;
+        els.emptyText.textContent = 'Docket lost permission to read "' + state.folderName + '" — this happens after a browser restart and does not delete anything.'
+          + (snap && snap.count ? ' Last time, it held ' + snap.count + ' document' + (snap.count===1?'':'s')
+              + (snap.names && snap.names.length ? ' (' + snap.names.join(', ') + (snap.count > snap.names.length ? ', …' : '') + ')' : '')
+              + '. They are still in that folder.' : '')
+          + ' Tap Reconnect to restore access. If the folder was moved or renamed, pick it again.';
+        els.emptyAddBtn.textContent = 'Reconnect folder';
+      } else {
+        els.emptyText.textContent = 'Docket saves straight to a real folder on your computer, and reads from it every time you return.';
+        els.emptyAddBtn.textContent = '+ Add Document';
+      }
       els.useLibraryModeBtn.hidden = false;
     } else {
+      els.emptyAddBtn.textContent = '+ Add Document';
       els.emptyTitle.textContent = 'No documents yet';
       els.emptyText.textContent = 'Bring in the documents already on your phone — pick several at once, then rename, reorder, and share them from one place.';
     }

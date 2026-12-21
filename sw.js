@@ -6,7 +6,7 @@
 // there's a new version and re-run install/activate — without that, it will
 // keep serving the old cached copy forever.
 
-const CACHE_NAME = 'docket-shell-v2';
+const CACHE_NAME = 'docket-shell-v3';
 const APP_SHELL = [
   './',
   './index.html',
