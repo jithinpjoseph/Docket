@@ -1631,6 +1631,7 @@
           state.files = [];
           renderStatus();
           renderEmpty();
+          armTapToReconnect();
         }
       } else {
         // No real folder has ever been connected on this device. Before
@@ -2623,7 +2624,10 @@
     }
   }
 
+  let reconnecting = false;
   async function reconnectPermission(){
+    if(reconnecting || !state.folderHandle) return;
+    reconnecting = true;
     try{
       const perm = await state.folderHandle.requestPermission({mode:'readwrite'});
       state.permission = perm;
@@ -2631,13 +2635,36 @@
         await loadFromFolder();
         toast('Folder reconnected', 'success');
       } else {
-        toast('Permission was not granted', 'error');
+        toast('Permission was not granted — tap Reconnect and choose "Allow on every visit" so it stops asking', 'error');
+        armTapToReconnect();
       }
       renderStatus();
     }catch(err){
       toast('Could not reconnect — try selecting the folder again', 'error');
       connectFolder();
+    }finally{
+      reconnecting = false;
     }
+  }
+
+  /* Chrome only lets us re-request folder permission from a user gesture,
+     and a plain "Allow" lasts one session — so after every restart the
+     folder looks lost until Reconnect is tapped. Arm a one-time listener
+     so the user's first tap anywhere reconnects, instead of making them
+     hunt for the button. Choosing "Allow on every visit" in Chrome's
+     prompt makes the permission permanent and this never triggers. */
+  let tapReconnectArmed = false;
+  function armTapToReconnect(){
+    if(tapReconnectArmed) return;
+    tapReconnectArmed = true;
+    const onTap = (e) => {
+      document.removeEventListener('pointerdown', onTap, true);
+      tapReconnectArmed = false;
+      if(state.mode === 'fs' && state.folderHandle && state.permission !== 'granted'){
+        reconnectPermission();
+      }
+    };
+    document.addEventListener('pointerdown', onTap, true);
   }
 
   function fsOrderKey(name){ return state.folderName + '::' + name; }
@@ -3722,7 +3749,7 @@
           + (snap && snap.count ? ' Last time, it held ' + snap.count + ' document' + (snap.count===1?'':'s')
               + (snap.names && snap.names.length ? ' (' + snap.names.join(', ') + (snap.count > snap.names.length ? ', …' : '') + ')' : '')
               + '. They are still in that folder.' : '')
-          + ' Tap Reconnect to restore access. If the folder was moved or renamed, pick it again.';
+          + ' Tap anywhere to reconnect. When Chrome asks, choose "Allow on every visit" so it stops asking after every restart. If the folder was moved or renamed, pick it again.';
         els.emptyAddBtn.textContent = 'Reconnect folder';
       } else {
         els.emptyText.textContent = 'Docket saves straight to a real folder on your computer, and reads from it every time you return.';
