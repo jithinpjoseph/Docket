@@ -1664,7 +1664,16 @@
 
   /* ============ PASSWORD VAULT (real AES-GCM encryption, own master password) ============ */
   function bufToBase64(buf){
-    return btoa(String.fromCharCode(...new Uint8Array(buf)));
+    // Chunked: spreading a whole large buffer into String.fromCharCode(...)
+    // throws a stack-overflow RangeError around a few hundred KB to ~1 MB,
+    // which broke encrypting scanned PDFs/photos.
+    const bytes = new Uint8Array(buf);
+    let binary = '';
+    const CHUNK = 0x8000;
+    for(let i = 0; i < bytes.length; i += CHUNK){
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK));
+    }
+    return btoa(binary);
   }
   function base64ToBuf(b64){
     const bin = atob(b64);
@@ -2487,7 +2496,26 @@
     }
   }
 
+  // A backup file is NOT encrypted: buildBackupPayload() decrypts encrypted
+  // documents into it, and passwords/secure notes are not included at all.
+  // Say so plainly before creating one, and fail early (not with a generic
+  // "Backup failed") when encrypted documents need an unlocked vault.
+  function confirmBackupContents(action){
+    const encryptedCount = state.files.filter(f => !f.deletedAt && f.encrypted).length;
+    if(encryptedCount > 0 && !state.vaultKey){
+      toast('Unlock your vault first — ' + encryptedCount + ' encrypted document' + (encryptedCount === 1 ? '' : 's') + ' can\'t be backed up while it\'s locked', 'error');
+      return false;
+    }
+    let warning = 'This backup file is NOT encrypted. Anyone who gets it can open every document in it';
+    if(encryptedCount > 0){
+      warning += ', including your ' + encryptedCount + ' encrypted document' + (encryptedCount === 1 ? '' : 's') + ' — they will be decrypted into the file';
+    }
+    warning += '.\n\nPasswords and secure notes are NOT included in backups, so restoring this file on a new phone will not bring your vault back.\n\nKeep the file somewhere private. ' + action + ' anyway?';
+    return confirm(warning);
+  }
+
   async function exportBackup(){
+    if(!confirmBackupContents('Export')) return;
     toast('Preparing backup…');
     try{
       const payload = await buildBackupPayload();
@@ -2510,6 +2538,7 @@
       toast('Sharing isn\'t supported in this browser — use Export Backup and attach the file manually instead', 'error');
       return;
     }
+    if(!confirmBackupContents('Share')) return;
     toast('Preparing backup…');
     try{
       const payload = await buildBackupPayload();
